@@ -108,7 +108,7 @@ function barChart(items, { fmtV = gbp0, height = 160, color = 'var(--accent)', l
 
 /* ---------- Favourites & prefs ---------- */
 const Prefs = { get() { return Store.get('_prefs', { theme: 'auto' }); }, set(p) { Store.set('_prefs', p); } };
-const favs = () => (Prefs.get().favs || []).filter(id => TOOLS.some(t => t.id === id));
+const favs = () => [...new Set((Prefs.get().favs || []).map(id => id === 'resistor' ? 'electronics' : id))].filter(id => TOOLS.some(t => t.id === id));
 function toggleFav(id) { const p = Prefs.get(); p.favs = p.favs || []; const i = p.favs.indexOf(id); if (i >= 0) p.favs.splice(i, 1); else p.favs.push(id); Prefs.set(p); return i < 0; }
 
 /* ---------- Backups ---------- */

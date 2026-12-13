@@ -311,13 +311,14 @@ const AWG = { '24 AWG': 0.205, '22 AWG': 0.326, '20 AWG': 0.518, '18 AWG': 0.823
 const E12 = [1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];
 CALC.nextE12 = v => { if (!(v > 0)) return NaN; const d = Math.pow(10, Math.floor(Math.log10(v))); for (const e of E12) if (e * d >= v - 1e-9) return e * d; return 10 * d; };
 tool({
-  id: 'electronics', name: 'Electronics', group: 'Engineering', icon: '🔌',
-  desc: 'Cable voltage drop, LED resistor, RC time constant and filter, battery life from duty cycle.',
+  id: 'electronics', name: 'Electronics', group: 'Engineering', icon: '⚡',
+  desc: 'Resistor colour code, Ohm’s law, cable voltage drop, LED resistor, RC time constant and battery life.',
   render(root) {
-    const [st, save] = persisted('electronics', { tab: 'drop', len: '5', I: '10', area: '1.5', V: '24', Vs: '5', Vf: '2.0', nLed: '1', ILed: '20', R: '10000', C: '0.000001', pct: '63.2', cap: '2000', Ia: '50', Is: '0.1', duty: '5' });
+    const [st, save] = persisted('electronics', { tab: 'colour', len: '5', I: '10', area: '1.5', V: '24', Vs: '5', Vf: '2.0', nLed: '1', ILed: '20', R: '10000', C: '0.000001', pct: '63.2', cap: '2000', Ia: '50', Is: '0.1', duty: '5' });
     const body = h('div'), res = out(); const changed = () => { save(); calc(); };
     function draw() {
       clear(body);
+      if (st.tab === 'colour' || st.tab === 'ohm') { RESISTOR.render(body, st.tab); return; }
       if (st.tab === 'drop') body.append(card('Cable voltage drop (DC, copper, out and back)', grid(nf('Cable length one way (m)', st, 'len', changed), nf('Current (A)', st, 'I', changed),
         sf('Conductor size', st, 'area', [['0.5', '0.5 mm²'], ['0.75', '0.75 mm²'], ['1', '1.0 mm²'], ['1.5', '1.5 mm²'], ['2.5', '2.5 mm²'], ['4', '4 mm²'], ['6', '6 mm²'], ['10', '10 mm²'], ...Object.entries(AWG).map(([k, v]) => [String(v), k])], changed), nf('Supply voltage (V)', st, 'V', changed))));
       else if (st.tab === 'led') body.append(card('LED series resistor', grid(nf('Supply (V)', st, 'Vs', changed), nf('LED forward voltage (V)', st, 'Vf', changed, { hint: 'Red ≈2.0, green ≈2.2, blue/white ≈3.0' }), nf('LEDs in series', st, 'nLed', changed), nf('Current (mA)', st, 'ILed', changed))));
@@ -336,7 +337,8 @@ tool({
       else { const d = num(st.duty) / 100; const avg = num(st.Ia) * d + num(st.Is) * (1 - d); const hrs = num(st.cap) * 0.8 / avg;
         res.append(card(null, stats(stat('Battery life', hrs > 48 ? fmt(hrs / 24, 1) + ' days' : fmt(hrs, 1) + ' h', 'hero'), stat('Average current', sig(avg, 4) + ' mA'), stat('Hours', fmt(hrs, 0))), note('Assumes 80% of rated capacity is usable.'))); }
     }
-    root.append(seg([['drop', 'Volt drop'], ['led', 'LED'], ['rc', 'RC'], ['batt', 'Battery']], st.tab, v => { st.tab = v; save(); draw(); }), body);
+    const tabs = seg([['colour', 'Colour code'], ['ohm', 'Ohm’s law'], ['drop', 'Volt drop'], ['led', 'LED'], ['rc', 'RC'], ['batt', 'Battery']], st.tab, v => { st.tab = v; save(); draw(); }); tabs.classList.add('wrap');
+    root.append(tabs, body);
     draw();
   }
 });

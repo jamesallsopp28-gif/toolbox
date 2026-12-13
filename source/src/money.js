@@ -350,8 +350,10 @@ tool({
         stats(stat(end ? `Save per month to hit it by ${DFMT_S.format(end)}` : 'Pick a date', end ? gbp(need) : '—', 'hero'),
           stat(`At ${gbp0(num(st.monthly))}/month you reach it`, isFinite(m2) ? (m2 === 0 ? 'already there!' : `${when} (${plural(m2, 'month')})`) : when)),
         note('Interest is compounded monthly from the AER you enter. Contributions are assumed at the end of each month.')));
+      const hist = Store.get('history', {}); const ks = Object.keys(hist).filter(k => hist[k].savings != null).sort().slice(-24);
+      if (ks.length > 1) res.appendChild(card('Saved over time', lineChart(ks.map(k => hist[k].savings), { labelEvery: Math.max(1, Math.ceil(ks.length / 6)), xLabel: i => monthLabel(ks[i]) }), note('A snapshot is saved each month you open the app.')));
     }
-    root.append(card('Goal', grid(tf('Name', st, 'goal', changed), nf('Target (£)', st, 'target', changed), nf('Saved so far (£)', st, 'current', changed),
+    root.append(card('Goal', grid(tf('Name', st, 'goal', changed), nf('Target (£)', st, 'target', changed), nf('Saved so far (£)', st, 'current', () => { changed(); recordHistory(); }),
       nf('Interest (AER %)', st, 'aer', changed), tf('Target date', st, 'date', changed, { type: 'date' }), nf('Or: I can save per month (£)', st, 'monthly', changed))), res);
     update();
   }

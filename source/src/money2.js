@@ -84,8 +84,9 @@ tool({
       const a = { amount: '', cat: catNames()[0], note: '', date: k === monthKey(new Date()) ? todayISO() : k + '-01' };
       const addForm = card('Add spending', h('div', { class: 'grid g3' }, nf('Amount £', a, 'amount', null, { ph: '0.00' }), sf('Category', a, 'cat', catNames(), null), tf('Note', a, 'note', null), tf('Date', a, 'date', null, { type: 'date' })),
         h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: () => { if (!(num(a.amount) > 0)) return toast('Enter an amount'); st.entries.push({ id: uid(), date: a.date || todayISO(), amount: a.amount, cat: a.cat, note: a.note }); save(); draw(); toast('Added'); } }, 'Add')));
-      const months = Array.from({ length: 6 }, (_, i) => shiftMonth(k, i - 5));
-      const chart = barChart(months.map(m => ({ label: monthLabel(m), value: CALC.monthSpend(st.entries, m), dim: m !== k })), { line: budget || undefined });
+      const months = Array.from({ length: 12 }, (_, i) => shiftMonth(k, i - 11));
+      const mv = months.map(m => CALC.monthSpend(st.entries, m)); const used = mv.filter(v => v > 0); const avg = used.length ? used.reduce((a, b) => a + b, 0) / used.length : 0;
+      const chart = barChart(months.map((m, i) => ({ label: monthLabel(m)[0], value: mv[i], dim: m !== k })), { line: budget || undefined });
       const catRows = st.cats.filter(c => byCat[c.name] || num(c.budget)).map(c => { const v = byCat[c.name] || 0, b = num(c.budget); return h('div', null, h('div', { style: 'display:flex;justify-content:space-between;font-size:14px;gap:8px' }, h('span', null, c.name), h('b', { class: 'num ' + (b && v > b ? 'bad' : '') }, gbp0(v) + (b ? ' / ' + gbp0(b) : ''))), bar(b ? v / b : v / (spent || 1))); });
       Object.keys(byCat).filter(n => !st.cats.some(c => c.name === n)).forEach(n => catRows.push(h('div', null, h('div', { style: 'display:flex;justify-content:space-between;font-size:14px' }, h('span', null, n), h('b', { class: 'num' }, gbp0(byCat[n]))), bar(byCat[n] / (spent || 1)))));
       const listEl = h('div', { class: 'list-out' });
@@ -96,7 +97,7 @@ tool({
           h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0', 'aria-label': 'Delete', onclick: () => { const i = st.entries.indexOf(e); st.entries.splice(i, 1); save(); draw(); undoable('Deleted', () => { st.entries.splice(i, 0, e); save(); draw(); }); } }, '✕')));
       });
       return [nav, card(null, stats(stat('Spent', gbp(spent), 'hero'), budget ? stat('Budget', gbp(budget)) : null, budget ? stat('Left', h('span', { class: budget - spent < 0 ? 'bad' : 'good' }, gbp(budget - spent))) : null), h('div', { style: 'margin-top:12px' }, chart),
-        budget ? note('Dashed line = monthly budget.') : null), addForm, catRows.length ? card('By category', h('div', { class: 'list-out' }, catRows)) : null, card(`Transactions (${list.length})`, listEl)];
+        note(`Last 12 months${used.length ? ` · average ${gbp0(avg)} a month` : ''}${budget ? ' · dashed line = budget' : ''}.`)), addForm, catRows.length ? card('By category', h('div', { class: 'list-out' }, catRows)) : null, card(`Transactions (${list.length})`, listEl)];
     }
     function importView() {
       const out2 = h('div'); let parsed = null;
@@ -128,37 +129,6 @@ tool({
     function draw() { clear(body).append(...(st.tab === 'import' ? importView() : st.tab === 'setup' ? setupView() : monthView()).filter(Boolean)); }
     root.append(seg([['month', 'Month'], ['import', 'Import CSV'], ['setup', 'Budgets & rules']], st.tab, v => { st.tab = v; save(); draw(); }), body);
     draw();
-  }
-});
-
-/* ---------- Budget planner ---------- */
-tool({
-  id: 'budget', name: 'Budget planner', group: 'Money', icon: '🥧',
-  desc: 'Split your income into needs, wants and savings (50/30/20 or your own) and compare with what you actually spend.',
-  render(root) {
-    const [st, save] = persisted('budget', { income: '', needs: '50', wants: '30', savings: '20' });
-    const res = out(), form = h('div'); const changed = () => { save(); update(); };
-    function drawForm() {
-      clear(form).append(grid(nf('Monthly take-home (£)', st, 'income', changed)),
-        h('div', { class: 'btn-row' }, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { const p = Store.get('pay', null); if (!p) return toast('Fill in Take-home pay first'); st.income = (CALC.takeHome(p).net / 12).toFixed(0); save(); drawForm(); update(); } }, 'Use Take-home pay tool'),
-          ...[['50', '30', '20'], ['60', '20', '20'], ['70', '20', '10']].map(([n, w, s]) => h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { Object.assign(st, { needs: n, wants: w, savings: s }); save(); drawForm(); update(); } }, `${n}/${w}/${s}`))),
-        h('div', { class: 'grid g3', style: 'margin-top:10px' }, nf('Needs %', st, 'needs', changed), nf('Wants %', st, 'wants', changed), nf('Savings %', st, 'savings', changed)));
-    }
-    function update() {
-      clear(res); const inc = num(st.income); if (!inc) return;
-      const tot = num(st.needs) + num(st.wants) + num(st.savings);
-      const bills = Store.get('bills', null), subs = Store.get('subs', null), sp = Store.get('spending', null), sv = Store.get('savings', null);
-      const billsM = bills ? (bills.bills || []).reduce((a, b) => a + CALC.perMonth(b.amount, b.freq), 0) : null;
-      const subsM = subs ? (subs.subs || []).reduce((a, s) => a + num(s.cost) * (CYCLES.find(c => c[0] === s.cycle) || CYCLES[1])[2] / 12, 0) : 0;
-      const spendM = sp ? CALC.monthSpend(sp.entries || [], monthKey(new Date())) : null;
-      const rows = [['Needs', 'Rent, bills, groceries, transport', num(st.needs), billsM], ['Wants', 'Eating out, fun, subscriptions, shopping', num(st.wants), spendM != null || subsM ? (spendM || 0) + subsM : null], ['Savings', 'Savings, investments, extra debt payments', num(st.savings), sv && has(sv.monthly) ? num(sv.monthly) : null]];
-      res.appendChild(card('Your plan', tot !== 100 ? h('p', { class: 'warn small' }, `Your percentages add up to ${fmt(tot)}% – aim for 100%.`) : null,
-        h('div', { class: 'list-out' }, rows.map(([k, d, p, actual]) => { const target = inc * p / 100; return h('div', { class: 'item', style: 'display:block' },
-          h('div', { style: 'display:flex;justify-content:space-between' }, h('span', { class: 't' }, `${k} · ${fmt(p)}%`), h('b', { class: 'num' }, gbp0(target) + '/mo')), h('div', { class: 's' }, d),
-          actual != null ? h('div', null, bar(actual / target), h('div', { class: 'tiny ' + (k !== 'Savings' && actual > target ? 'bad' : 'muted') }, `Actual so far: ${gbp0(actual)}${k === 'Needs' ? ' (Monthly bills tool)' : k === 'Wants' ? ' (this month’s spending + subscriptions)' : ' (Savings goal monthly amount)'}`)) : null); })),
-        note('50/30/20 is a rule of thumb, not a rule. Actual figures come from your other tools where filled in.')));
-    }
-    drawForm(); root.append(card('Income & split', form), res); update();
   }
 });
 
@@ -323,24 +293,6 @@ tool({
   }
 });
 
-/* ---------- VAT ---------- */
-tool({
-  id: 'vat', name: 'VAT calculator', group: 'Money', icon: '🧮',
-  desc: 'Add or remove UK VAT at 20%, 5% or any rate.',
-  render(root) {
-    const [st, save] = persisted('vat', { amount: '100', rate: '20', mode: 'add' });
-    const res = out(); const changed = () => { save(); update(); };
-    function update() {
-      clear(res); const a = num(st.amount), r = num(st.rate) / 100;
-      const net = st.mode === 'add' ? a : a / (1 + r), gross = st.mode === 'add' ? a * (1 + r) : a;
-      res.appendChild(card(null, stats(stat(st.mode === 'add' ? 'Price with VAT' : 'Price without VAT', gbp(st.mode === 'add' ? gross : net), 'hero'), stat('VAT', gbp(gross - net)), stat('Net', gbp(net)), stat('Gross', gbp(gross)))));
-    }
-    root.append(card(null, seg([['add', 'Add VAT'], ['remove', 'Remove VAT']], st.mode, v => { st.mode = v; changed(); }),
-      grid(nf(st.mode === 'add' ? 'Amount without VAT (£)' : 'Amount', st, 'amount', changed), sf('Rate', st, 'rate', [['20', 'Standard 20%'], ['5', 'Reduced 5%'], ['0', 'Zero 0%'], ['17.5', '17.5%'], ['15', '15%']], changed))), res);
-    update();
-  }
-});
-
 /* ---------- Hourly ↔ salary ---------- */
 tool({
   id: 'hourly', name: 'Hourly ↔ salary', group: 'Money', icon: '⏱️',
@@ -454,23 +406,3 @@ tool({
   }
 });
 
-/* ---------- Trends (charts over time) ---------- */
-tool({
-  id: 'trends', name: 'Trends', group: 'Money', icon: '📊',
-  desc: 'Charts over time: monthly spending, bills, subscriptions, savings and net worth.',
-  render(root) {
-    recordHistory();
-    const hist = Store.get('history', {}); const months = Object.keys(hist).sort().slice(-12);
-    const sp = Store.get('spending', null); const now = monthKey(new Date()); const sm = Array.from({ length: 12 }, (_, i) => shiftMonth(now, i - 11));
-    const cards = [];
-    if (sp && (sp.entries || []).length) {
-      const vals = sm.map(m => CALC.monthSpend(sp.entries, m)); const budget = (sp.cats || []).reduce((a, c) => a + num(c.budget), 0);
-      const used = vals.filter(v => v > 0); const avg = used.length ? used.reduce((a, b) => a + b, 0) / used.length : 0;
-      cards.push(card('Spending per month', barChart(sm.map((m, i) => ({ label: monthLabel(m)[0], value: vals[i], dim: m !== now })), { line: budget || undefined }), note(`Average ${gbp0(avg)} a month over ${plural(used.length, 'month')} with spending.`)));
-    }
-    const series = (k, title, fmtV = gbp0) => { const ks = months.filter(m => hist[m][k] != null); if (ks.length < 1) return; cards.push(card(title, ks.length > 1 ? lineChart(ks.map(m => Math.max(0, hist[m][k])), { yFmt: fmtV, labelEvery: Math.max(1, Math.ceil(ks.length / 6)), xLabel: i => monthLabel(ks[i]) }) : null, note(ks.length > 1 ? `${monthLabel(ks[0])} ${ks[0].slice(0, 4)}: ${fmtV(hist[ks[0]][k])} → now: ${fmtV(hist[ks[ks.length - 1]][k])}` : `Now: ${fmtV(hist[ks[0]][k])}. The chart appears once there are two months of history.`))); };
-    series('networth', 'Net worth'); series('savings', 'Savings goal balance'); series('bills', 'Monthly bills'); series('subs', 'Subscriptions per month');
-    if (!cards.length) cards.push(card(null, h('p', { class: 'muted' }, 'Nothing to chart yet. Fill in Spending tracker, Monthly bills, Subscriptions, Savings goal or Net worth – a snapshot is saved each month.')));
-    root.append(...cards);
-  }
-});

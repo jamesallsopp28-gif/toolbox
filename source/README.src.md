@@ -97,9 +97,9 @@ In **Bill splitter**, tap **🧾 Scan a receipt** and take or choose a photo.
 - **Favourites:** tap ☆ at the top of any tool. Favourites show first in the menu and as shortcuts on the home page. You can reorder them in Settings.
 - **Quick add:** the **+** button on the home page logs spending, a deadline, a note or a shopping-list item in a couple of taps.
 - **Undo:** deleting a row, person, note, card or entry shows an **Undo** button for 6 seconds.
-- **Share:** the bill splitter, takeaway, fuel, rent split, tip, mileage and team picker results can go straight to WhatsApp, the share sheet, or the clipboard.
+- **Share:** the bill splitter, fuel, rent split, mileage and team picker results can go straight to WhatsApp, the share sheet, or the clipboard.
 - **Add to calendar:** the 📅 buttons on deadlines, birthdays, bills, subscriptions, classes, car dates and warranties add an event with a reminder. You get an `.ics` file for Apple or Outlook calendars, or a Google Calendar link. To add everything at once, use **Settings → Calendar → Export to calendar**.
-- **Charts over time:** a snapshot is saved each month. Trends, Net worth and Spending tracker chart it.
+- **Charts over time:** a snapshot is saved each month. Spending tracker, Net worth and Savings goal chart it.
 - **Bank statement import:** in **Spending tracker → Import CSV**, choose a CSV export from your bank. Outgoing payments are imported and sorted into categories by keyword. You can edit the rules.
 - **App lock:** **Settings → App lock** sets a 4–8 digit PIN. This stops casual snooping, but the data itself isn't encrypted.
 - **Backup reminder:** if you haven't backed up for a month (and sync is off), the home page reminds you.
@@ -116,17 +116,15 @@ Your data is stored in a **private Gist** on your own GitHub account. No other s
 
 From then on, Toolbox syncs when it opens, when you leave it, and shortly after each change. To stop, tap Disconnect, or revoke the token on GitHub.
 
-## The tools (59)
+## The tools (49)
 
-**Money (21):** Bill splitter (with receipt scanning) · Monthly bills · Subscriptions · Take-home pay (UK 2026/27) · Student loan · Savings goal · Fuel cost · Unit price compare · Spending tracker (budgets, CSV import, rules) · Budget planner (50/30/20) · Net worth · Debt payoff (avalanche/snowball) · ISA & compound growth · Pension projection · Mileage & expenses (HMRC rates) · VAT · Hourly ↔ salary · Rent split by room size · Warranties & receipts (with photos) · Currency converter · Trends
+**Money (18):** Bill splitter (with receipt scanning) · Monthly bills · Subscriptions · Take-home pay (UK 2026/27) · Student loan · Savings goal · Fuel cost · Unit price compare · Spending tracker (budgets, CSV import, rules, 12-month chart) · Net worth · Debt payoff (avalanche/snowball) · ISA & compound growth · Pension projection · Mileage & expenses (HMRC rates) · Hourly ↔ salary · Rent split by room size · Warranties & receipts (with photos) · Currency converter
 
 **Uni & study (8):** Degree calculator · Deadlines & exams · Focus timer · Flashcards (spaced repetition) · Revision planner · Timetable · Reference generator (APA 7 and BU Harvard) · Thermofluids (Reynolds, pipe pressure drop, ideal gas, heat transfer)
 
-**Engineering (16):** Unit converter · Motor & gearbox · Limits & fits (ISO 286) · Takt time & OEE · Resistors & Ohm's law · Threads & tap drills · Process capability (Cp/Cpk) · Tolerance stack-up · Bolt torque & preload · Beam deflection & stress · Bearing life (L10) · Belt & pulley · Conveyor motor sizing · Cycloidal drive (profile, checks, CAD points) · Leg inverse kinematics (hexapod) · Electronics (volt drop, LED resistor, RC, battery life)
+**Engineering (15):** Unit converter · Motor & gearbox · Limits & fits (ISO 286) · Takt time & OEE · Threads & tap drills · Process capability (Cp/Cpk) · Tolerance stack-up · Bolt torque & preload · Beam deflection & stress · Bearing life (L10) · Belt & pulley · Conveyor motor sizing · Cycloidal drive (profile, checks, CAD points) · Leg inverse kinematics (hexapod) · Electronics (resistor colour code, Ohm's law, volt drop, LED resistor, RC, battery life)
 
-**Life (8):** Recipe scaler · Birthdays & dates · Notes & checklists · Habit tracker · Workout log · Meal planner (makes a shopping list) · Car reminders · Gift ideas
-
-**Everyday (6):** Takeaway splitter · Tip calculator · Time zones · Password generator · QR code maker · Random picker & dice
+**Everyday (8):** Recipe scaler · Birthdays & dates · Notes & checklists · Habit tracker · Car reminders · Gift ideas · QR code maker · Random picker & dice
 
 ## Notes on accuracy
 
@@ -136,5 +134,5 @@ From then on, Toolbox syncs when it opens, when you leave it, and shortly after 
 - **References:** BU's default style is now APA 7, with BU Harvard still used on some courses. Always check your brief and the library guide.
 - **Currency** rates are European Central Bank reference rates from Frankfurter (frankfurter.dev). They are cached for offline use. Banks add their own margin.
 - **Limits & fits** follows the ISO 286-1 rules and tables for sizes up to 500 mm. **Bolt torque**, **beam**, **bearing**, **conveyor** and **cycloidal** results are first-pass engineering estimates. Check critical designs against standards and maker data.
-- **Credits:** Receipt reading uses Tesseract.js and Tesseract OCR (Apache 2.0 licence). QR codes are made with qrcode-generator by Kazuhiko Arase (MIT licence). Passphrases use words from the EFF large wordlist (CC BY 3.0 US).
+- **Credits:** Receipt reading uses Tesseract.js and Tesseract OCR (Apache 2.0 licence). QR codes are made with qrcode-generator by Kazuhiko Arase (MIT licence).
 - Every tool gives an estimate to help you plan, not financial, legal or engineering sign-off.

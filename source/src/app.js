@@ -163,7 +163,9 @@ function renderSettings(main) {
     h('p', { class: 'note', style: 'text-align:center' }, `Toolbox v${APP_VERSION} · ${TOOLS.length} tools · ${Store.persistent ? 'saving on this device' : 'storage unavailable – data will not be kept'}`));
 }
 
+const ALIAS = { resistor: 'electronics' };
 function route() {
+  if (ALIAS[currentId()]) { location.replace('#/' + ALIAS[currentId()]); return; }
   const id = currentId(); const main = $('#main');
   if (cleanupFn) { try { cleanupFn(); } catch (e) {} cleanupFn = null; }
   clear(main); window.scrollTo(0, 0);

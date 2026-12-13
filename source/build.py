@@ -4,7 +4,7 @@ import cairocffi as cairo
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC, DIST = os.path.join(ROOT, 'src'), os.path.join(ROOT, 'dist')
-VERSION = '2.1.0'
+VERSION = '2.2.0'
 JS_ORDER = ['core.js', 'vendor.js', 'features.js', 'receipt.js', 'money.js', 'money2.js', 'uni.js', 'study2.js', 'eng.js', 'eng2.js', 'everyday.js', 'life.js', 'home.js', 'app.js']
 
 shutil.rmtree(DIST, ignore_errors=True)

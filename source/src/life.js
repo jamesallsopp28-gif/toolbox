@@ -9,7 +9,7 @@ CALC.streak = function (log, today = todayISO()) {
   return n;
 };
 tool({
-  id: 'habits', name: 'Habit tracker', group: 'Life', icon: '✅',
+  id: 'habits', name: 'Habit tracker', group: 'Everyday', icon: '✅',
   desc: 'Tick off daily habits, keep streaks going and see how consistent you are this month.',
   render(root) {
     const [st, save] = persisted('habits', { habits: [] });
@@ -34,75 +34,10 @@ tool({
   }
 });
 
-/* ---------- Workout log ---------- */
-CALC.e1rm = (kg, reps) => num(reps) <= 1 ? num(kg) : num(kg) * (1 + num(reps) / 30);
-tool({
-  id: 'workouts', name: 'Workout log', group: 'Life', icon: '🏋️',
-  desc: 'Log sets, reps and weights; see personal bests and progress per exercise.',
-  render(root) {
-    const [st, save] = persisted('workouts', { entries: [], ex: '' });
-    const body = h('div');
-    function draw() {
-      clear(body);
-      const names = [...new Set(st.entries.map(e => e.ex))].sort();
-      const f = { date: todayISO(), ex: st.ex || '', sets: '3', reps: '8', kg: '' };
-      const exIn = bind(f, 'ex', null, { type: 'text', placeholder: 'e.g. Squat', list: 'exlist' });
-      body.append(card('Log a set', h('datalist', { id: 'exlist' }, names.map(n => h('option', { value: n }))), h('div', { class: 'grid g3' }, field('Exercise', exIn), nf('Sets', f, 'sets', null), nf('Reps', f, 'reps', null), nf('Weight (kg)', f, 'kg', null), tf('Date', f, 'date', null, { type: 'date' })),
-        h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: () => { if (!f.ex.trim()) return toast('Name the exercise'); st.ex = f.ex.trim(); st.entries.push({ id: uid(), date: f.date, ex: f.ex.trim(), sets: f.sets, reps: f.reps, kg: f.kg }); save(); draw(); toast('Logged'); } }, 'Log'))));
-      if (!st.entries.length) return;
-      const pr = names.map(n => { const es = st.entries.filter(e => e.ex === n); const best = es.reduce((a, e) => Math.max(a, num(e.kg)), 0); const e1 = es.reduce((a, e) => Math.max(a, CALC.e1rm(e.kg, e.reps)), 0); return [n, best ? fmt(best) + ' kg' : '—', e1 ? fmt(e1, 1) + ' kg' : '—', String(es.length)]; });
-      body.append(card('Personal bests', table(['Exercise', 'Heaviest', 'Est. 1-rep max', 'Logs'], pr), note('1-rep max estimated with the Epley formula: weight × (1 + reps/30).')));
-      const sel1 = { ex: names.includes(st.ex) ? st.ex : names[0] };
-      const chartBox = h('div'); const drawChart = () => { clear(chartBox); const es = st.entries.filter(e => e.ex === sel1.ex); const byDate = {}; es.forEach(e => byDate[e.date] = Math.max(byDate[e.date] || 0, CALC.e1rm(e.kg, e.reps))); const ds = Object.keys(byDate).sort();
-        chartBox.append(ds.length > 1 ? lineChart(ds.map(d => byDate[d]), { yFmt: v => fmt(v, 0) + 'kg', labelEvery: Math.max(1, Math.ceil(ds.length / 5)), xLabel: i => DFMT_S.format(parseISO(ds[i])) }) : note('Log this exercise on two or more days to see a chart.')); };
-      body.append(card('Progress', sf('Exercise', sel1, 'ex', names, drawChart), chartBox)); drawChart();
-      const byDay = {}; st.entries.forEach(e => (byDay[e.date] = byDay[e.date] || []).push(e));
-      body.append(card('History', h('div', { class: 'list-out' }, Object.keys(byDay).sort().reverse().slice(0, 12).map(d => h('div', { class: 'item', style: 'display:block' }, h('div', { class: 't' }, DFMT.format(parseISO(d))),
-        byDay[d].map(e => h('div', { style: 'display:flex;align-items:center;gap:6px', class: 'small' }, h('span', { class: 'grow' }, `${e.ex}: ${e.sets}×${e.reps}${has(e.kg) ? ' @ ' + e.kg + ' kg' : ''}`),
-          h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0;width:30px;height:30px', 'aria-label': 'Delete', onclick: () => { const i = st.entries.indexOf(e); st.entries.splice(i, 1); save(); draw(); undoable('Deleted', () => { st.entries.splice(i, 0, e); save(); draw(); }); } }, '✕'))))))));
-    }
-    root.append(body); draw();
-  }
-});
-
-/* ---------- Meal planner → shopping list ---------- */
-const MEAL_SLOTS = [['lunch', 'Lunch'], ['dinner', 'Dinner']];
-CALC.shoppingFromMeals = function (library, week) {
-  const counts = new Map();
-  for (const d of WEEKDAYS) for (const [s] of MEAL_SLOTS) {
-    const m = library.find(x => x.id === (week[d] || {})[s]); if (!m) continue;
-    String(m.ingredients || '').split(/,|\n/).map(t => t.trim()).filter(Boolean).forEach(t => { const k = t.toLowerCase(); counts.set(k, { t, n: (counts.get(k)?.n || 0) + 1 }); });
-  }
-  return [...counts.values()].map(v => v.n > 1 ? `${v.t} ×${v.n}` : v.t).sort((a, b) => a.localeCompare(b));
-};
-tool({
-  id: 'meals', name: 'Meal planner', group: 'Life', icon: '🥗',
-  desc: 'Plan the week’s lunches and dinners from your own recipes, then turn it into a shopping list.',
-  render(root) {
-    const [st, save] = persisted('meals', { library: [{ id: 'm1', name: 'Spaghetti bolognese', ingredients: 'mince, spaghetti, chopped tomatoes, onion, garlic' }, { id: 'm2', name: 'Chicken stir fry', ingredients: 'chicken breast, noodles, peppers, soy sauce' }], week: {} });
-    const planBox = h('div'); const changed = () => { save(); drawPlan(); };
-    function drawPlan() {
-      clear(planBox); const opts = [['', '—']].concat(st.library.filter(m => m.name).map(m => [m.id, m.name]));
-      planBox.append(h('div', { class: 'list-out' }, WEEKDAYS.map(d => { st.week[d] = st.week[d] || {}; return h('div', { class: 'item', style: 'display:block' }, h('div', { class: 't', style: 'margin-bottom:6px' }, d),
-        h('div', { class: 'grid', style: 'grid-template-columns:1fr 1fr' }, MEAL_SLOTS.map(([k, l]) => field(l, sel(st.week[d], k, opts, () => save()))))); })),
-        h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: () => {
-          const items = CALC.shoppingFromMeals(st.library, st.week); if (!items.length) return toast('Plan some meals first');
-          const ns = Store.get('notes', { notes: [] }); const mon = new Date(); mon.setDate(mon.getDate() - wdIndex(mon)); const title = `Shopping – week of ${DFMT_S.format(mon)}`;
-          let l = ns.notes.find(n => n.type === 'list' && n.title === title); if (!l) { l = { id: uid(), title, type: 'list', body: '', items: [], updated: Date.now(), pin: true }; ns.notes.push(l); }
-          const have = new Set(l.items.map(i => i.t.toLowerCase())); items.forEach(t => { if (!have.has(t.toLowerCase())) l.items.push({ id: uid(), t, done: false }); }); l.updated = Date.now();
-          Store.set('notes', ns); toast(`${items.length} items → "${title}"`); window._openNote = l.id; location.hash = '#/notes';
-        } }, '🛒 Make shopping list'), h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { const old = clone(st.week); st.week = {}; changed(); undoable('Week cleared', () => { st.week = old; changed(); }); } }, 'Clear week')));
-    }
-    root.append(card('This week', planBox), card('Your meals', listEditor({ rows: st.library, onChange: changed, addLabel: 'Add meal', make: () => ({ id: uid(), name: '', ingredients: '' }),
-      fields: [{ key: 'name', label: 'Meal', ph: 'e.g. Chilli' }, { key: 'ingredients', label: 'Ingredients (comma separated)', wide: true }] })));
-    drawPlan();
-  }
-});
-
 /* ---------- Car reminders ---------- */
 const CAR_DATES = [['mot', 'MOT due'], ['service', 'Service due'], ['tax', 'Road tax due'], ['insurance', 'Insurance renewal'], ['breakdown', 'Breakdown cover renewal']];
 tool({
-  id: 'car', name: 'Car reminders', group: 'Life', icon: '🚙',
+  id: 'car', name: 'Car reminders', group: 'Everyday', icon: '🚙',
   desc: 'MOT, service, road tax and insurance dates with countdowns and calendar reminders.',
   render(root) {
     const [st, save] = persisted('car', { cars: [{ name: 'My car', reg: '', mot: '', service: '', tax: '', insurance: '', breakdown: '', mileage: '' }] });
@@ -128,7 +63,7 @@ tool({
 
 /* ---------- Gift ideas ---------- */
 tool({
-  id: 'gifts', name: 'Gift ideas', group: 'Life', icon: '🎁',
+  id: 'gifts', name: 'Gift ideas', group: 'Everyday', icon: '🎁',
   desc: 'Jot down gift ideas for each person, with budget and status – linked to their birthday countdown.',
   render(root) {
     const [st, save] = persisted('gifts', { people: [] });
@@ -153,93 +88,6 @@ tool({
       if (st.people.length) box.append(note('Tap a status to move it on: idea → bought → given.'));
     }
     root.append(box); draw();
-  }
-});
-
-/* ---------- Tip calculator ---------- */
-CALC.tip = ({ bill, pct, people, roundUp }) => { const b = num(bill), t = b * num(pct) / 100, n = Math.max(1, Math.round(num(people)) || 1); let each = (b + t) / n; if (roundUp) each = Math.ceil(each); return { tip: t, total: b + t, each, paid: each * n }; };
-tool({
-  id: 'tip', name: 'Tip calculator', group: 'Everyday', icon: '🍽️',
-  desc: 'Work out the tip and each person’s share, with optional rounding up.',
-  render(root) {
-    const [st, save] = persisted('tip', { bill: '', pct: '12.5', people: '2', roundUp: false });
-    const res = out(), form = h('div'); const changed = () => { save(); update(); };
-    function drawForm() { clear(form).append(grid(nf('Bill (£)', st, 'bill', changed, { ph: '0.00' }), nf('Tip %', st, 'pct', changed), nf('People', st, 'people', changed)), h('div', { class: 'chips', style: 'margin-top:10px' }, ['0', '10', '12.5', '15', '20'].map(p => h('span', { class: 'chip' + (st.pct === p ? ' on' : ''), onclick: () => { st.pct = p; drawForm(); changed(); } }, p + '%'))), h('div', { style: 'margin-top:10px' }, cf('Round each share up to the nearest pound', st, 'roundUp', changed))); }
-    function update() {
-      clear(res); if (!has(st.bill)) return; const r = CALC.tip(st);
-      res.append(card(null, stats(stat('Each pays', gbp(r.each), 'hero'), stat('Tip', gbp(r.tip)), stat('Total', gbp(r.total)), st.roundUp ? stat('Collected', gbp(r.paid)) : null), note('Many UK restaurants add a 12.5% service charge already – check the bill so you do not tip twice.'), shareRow(() => `Bill ${gbp(num(st.bill))} + ${st.pct}% tip = ${gbp(r.total)}. Split ${st.people} ways: ${gbp(r.each)} each.`, 'Tip')));
-    }
-    drawForm(); root.append(card(null, form), res); update();
-  }
-});
-
-/* ---------- Time zones ---------- */
-const TZ_COMMON = ['Europe/London', 'Europe/Dublin', 'Europe/Paris', 'Europe/Berlin', 'Europe/Madrid', 'Europe/Athens', 'Europe/Istanbul', 'Africa/Johannesburg', 'Asia/Dubai', 'Asia/Kolkata', 'Asia/Shanghai', 'Asia/Hong_Kong', 'Asia/Singapore', 'Asia/Tokyo', 'Asia/Seoul', 'Australia/Perth', 'Australia/Sydney', 'Pacific/Auckland', 'America/Sao_Paulo', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Toronto', 'America/Mexico_City', 'UTC'];
-CALC.tzOffset = function (tz, date) {
-  const p = {}; new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(date).forEach(x => p[x.type] = x.value);
-  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(date.getTime() / 1000) * 1000;
-};
-CALC.zonedToDate = function (iso, tz) {
-  const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(iso); if (!m) return null;
-  const guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]); let t = guess - CALC.tzOffset(tz, new Date(guess)); t = guess - CALC.tzOffset(tz, new Date(t)); return new Date(t);
-};
-tool({
-  id: 'timezones', name: 'Time zones', group: 'Everyday', icon: '🌍',
-  desc: 'Current time around the world, or convert a meeting time between zones (handles daylight saving).',
-  render(root) {
-    const [st, save] = persisted('timezones', { base: 'Europe/London', when: '', zones: ['America/New_York', 'Europe/Berlin', 'Asia/Shanghai', 'Asia/Tokyo'] });
-    const all = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch (e) { return TZ_COMMON; } })();
-    const opts = [...new Set([...TZ_COMMON, ...all])].map(z => [z, z.replace(/_/g, ' ')]);
-    const res = out(); const changed = () => { save(); update(); };
-    function update() {
-      clear(res); const t = st.when ? CALC.zonedToDate(st.when, st.base) : new Date(); if (!t) return;
-      const fmtZ = z => new Intl.DateTimeFormat('en-GB', { timeZone: z, weekday: 'short', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }).format(t);
-      const offH = z => { const o = (CALC.tzOffset(z, t) - CALC.tzOffset(st.base, t)) / 3600000; return o === 0 ? 'same' : (o > 0 ? '+' : '') + fmt(o, 2) + 'h'; };
-      res.append(card(st.when ? 'Converted' : 'Right now', h('div', { class: 'list-out' }, [st.base, ...st.zones].map((z, i) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 't' }, z.split('/').pop().replace(/_/g, ' ')), h('div', { class: 's' }, i ? offH(z) + ' vs ' + st.base.split('/').pop().replace(/_/g, ' ') : 'Base zone')),
-        h('div', { class: 'r' }, fmtZ(z)), i ? h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0', 'aria-label': 'Remove', onclick: () => { st.zones.splice(i - 1, 1); changed(); } }, '✕') : null)))));
-    }
-    const pick = { z: 'Asia/Dubai' };
-    root.append(card(null, grid(sf('Base zone', st, 'base', opts, changed), tf('Time to convert (blank = now)', st, 'when', changed, { type: 'datetime-local' }))),
-      card('Add a zone', h('div', { style: 'display:flex;gap:8px' }, sel(pick, 'z', opts, null), h('button', { class: 'btn', type: 'button', onclick: () => { if (!st.zones.includes(pick.z)) st.zones.push(pick.z); changed(); } }, 'Add'))), res);
-    update(); const t = setInterval(() => { if (!st.when) update(); }, 30000); return () => clearInterval(t);
-  }
-});
-
-/* ---------- Password generator ---------- */
-CALC.password = function ({ len, upper, lower, digits, symbols, noAmbig }) {
-  let pools = []; const A = s => noAmbig ? s.replace(/[O0Il1|]/g, '') : s;
-  if (lower) pools.push(A('abcdefghijkmnopqrstuvwxyz' + (noAmbig ? '' : 'l'))); if (upper) pools.push(A('ABCDEFGHIJKLMNOPQRSTUVWXYZ')); if (digits) pools.push(A('0123456789')); if (symbols) pools.push('!@#$%^&*-_=+?');
-  if (!pools.length) pools = ['abcdefghijkmnopqrstuvwxyz'];
-  const all = pools.join(''); const n = Math.max(pools.length, Math.round(num(len)) || 16);
-  const chars = pools.map(p => p[rnd(p.length)]); while (chars.length < n) chars.push(all[rnd(all.length)]);
-  for (let i = chars.length - 1; i > 0; i--) { const j = rnd(i + 1); [chars[i], chars[j]] = [chars[j], chars[i]]; }
-  return { pw: chars.join(''), bits: n * Math.log2(all.length) };
-};
-CALC.passphrase = function ({ words, sep, cap, num: addNum }) {
-  const n = Math.max(3, Math.round(num(words)) || 5); const w = Array.from({ length: n }, () => EFF_WORDS[rnd(EFF_WORDS.length)]).map(x => cap ? x[0].toUpperCase() + x.slice(1) : x);
-  if (addNum) w.push(String(rnd(90) + 10));
-  return { pw: w.join(sep ?? '-'), bits: n * Math.log2(EFF_WORDS.length) + (addNum ? Math.log2(90) : 0) };
-};
-tool({
-  id: 'password', name: 'Password generator', group: 'Everyday', icon: '🔑',
-  desc: 'Strong random passwords or memorable passphrases, generated on your phone (nothing is sent anywhere).',
-  render(root) {
-    const [st, save] = persisted('password', { mode: 'phrase', len: '20', upper: true, lower: true, digits: true, symbols: true, noAmbig: true, words: '5', sep: '-', cap: true, num: true });
-    const form = h('div'), res = out(); let cur = null;
-    const gen = () => { cur = st.mode === 'phrase' ? CALC.passphrase(st) : CALC.password(st); paint(); };
-    const changed = () => { save(); gen(); };
-    function drawForm() {
-      clear(form).append(seg([['phrase', 'Passphrase'], ['random', 'Random characters']], st.mode, v => { st.mode = v; drawForm(); changed(); }),
-        st.mode === 'phrase' ? h('div', null, h('div', { class: 'grid g3' }, nf('Words', st, 'words', changed), sf('Separator', st, 'sep', [['-', 'hyphen -'], ['.', 'dot .'], [' ', 'space'], ['_', 'underscore _'], ['', 'none']], changed)), h('div', { class: 'grid', style: 'margin-top:10px' }, cf('Capitalise words', st, 'cap', changed), cf('Add a number', st, 'num', changed)))
-          : h('div', null, grid(nf('Length', st, 'len', changed)), h('div', { class: 'grid', style: 'margin-top:10px' }, cf('Lowercase', st, 'lower', changed), cf('Uppercase', st, 'upper', changed), cf('Numbers', st, 'digits', changed), cf('Symbols', st, 'symbols', changed), cf('Avoid look-alikes (0/O, 1/l)', st, 'noAmbig', changed))));
-    }
-    function paint() {
-      clear(res); if (!cur) return; const strength = cur.bits >= 80 ? ['Very strong', 'good'] : cur.bits >= 60 ? ['Strong', 'good'] : cur.bits >= 45 ? ['OK', 'warn'] : ['Weak', 'bad'];
-      res.append(card(null, h('div', { class: 'pw' }, cur.pw), h('p', { class: 'small' }, pill(strength[0], strength[1]), ' ', h('span', { class: 'muted' }, `≈${Math.round(cur.bits)} bits of entropy`)),
-        h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: () => { try { navigator.clipboard.writeText(cur.pw); toast('Copied'); } catch (e) { toast('Copy not available'); } } }, 'Copy'), h('button', { class: 'btn ghost', type: 'button', onclick: gen }, '↻ New')),
-        note('Passwords are not saved. Use a password manager to store them.')));
-    }
-    drawForm(); root.append(card(null, form), res); gen();
   }
 });
 

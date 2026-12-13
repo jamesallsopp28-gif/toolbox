@@ -1,8 +1,8 @@
 'use strict';
 /* ================= Core: storage, DOM helpers, formatting ================= */
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 const TOOLS = [];
-const GROUPS = ['Money', 'Uni & study', 'Engineering', 'Life', 'Everyday'];
+const GROUPS = ['Money', 'Uni & study', 'Engineering', 'Everyday'];
 const CALC = {}; // pure calculation functions (exposed for testing)
 function tool(def) { TOOLS.push(def); }
 

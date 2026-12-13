@@ -28,7 +28,7 @@ CALC.scaleLine = function (line, f) {
   return m[1] + a + b + m[5];
 };
 tool({
-  id: 'recipe', name: 'Recipe scaler', group: 'Life', icon: '🍳',
+  id: 'recipe', name: 'Recipe scaler', group: 'Everyday', icon: '🍳',
   desc: 'Paste an ingredient list and scale it to any number of servings.',
   render(root) {
     const [st, save] = persisted('recipe', { from: '4', to: '2', text: '400g spaghetti\n2 tbsp olive oil\n1 1/2 onions, chopped\n3 garlic cloves\n½ tsp chilli flakes\n2-3 tins chopped tomatoes\nSalt and pepper' });
@@ -48,60 +48,11 @@ tool({
 });
 
 /* ---------- Dates (birthdays & anniversaries) ---------- */
-countdownTool({ id: 'dates', name: 'Birthdays & dates', icon: '🎂', group: 'Life', desc: 'Countdowns to birthdays and anniversaries that repeat every year.', recurring: true });
-
-/* ---------- Takeaway splitter ---------- */
-CALC.takeaway = function (st) {
-  const people = st.people; const food = {}; people.forEach(p => food[p.id] = 0);
-  let foodTotal = 0;
-  for (const it of st.items) {
-    const cost = num(it.price) * (has(it.qty) ? num(it.qty) : 1); if (!cost) continue;
-    let who = people.filter(p => it.who && it.who[p.id]); if (!who.length) who = people;
-    if (!who.length) continue;
-    who.forEach(p => food[p.id] += cost / who.length); foodTotal += cost;
-  }
-  const extras = num(st.delivery) + num(st.service) + num(st.tip) - num(st.discount);
-  const share = {};
-  people.forEach(p => { share[p.id] = food[p.id] + (st.mode === 'equal' || foodTotal === 0 ? extras / Math.max(1, people.length) : extras * food[p.id] / foodTotal); });
-  return { food, share, foodTotal, extras, total: foodTotal + extras };
-};
-tool({
-  id: 'takeaway', name: 'Takeaway splitter', group: 'Everyday', icon: '🥡',
-  desc: 'Split an order by who had what, with delivery, service, tip and discounts shared fairly.',
-  render(root) {
-    const [st, save] = persisted('takeaway', { people: [{ id: 'a', name: 'Me' }, { id: 'b', name: 'Friend' }], items: [], delivery: '', service: '', tip: '', discount: '', mode: 'prop' });
-    const res = out(), list = h('div'); const changed = () => { save(); update(); };
-    function drawList() {
-      clear(list);
-      if (!st.items.length) list.appendChild(h('p', { class: 'muted small' }, 'Add each dish. Tap who had it – leave everyone untapped for shared dishes.'));
-      st.items.forEach((it, i) => {
-        it.who = it.who || {};
-        list.appendChild(h('div', { class: 'lrow' }, h('div', { style: 'flex:1;min-width:0' },
-          h('div', { class: 'lgrid' }, field('Dish', bind(it, 'name', changed, { type: 'text', placeholder: 'e.g. Chicken katsu' })), field('Price £', bind(it, 'price', changed, Object.assign({}, NUM, { placeholder: '0.00' }))), field('Qty', bind(it, 'qty', changed, Object.assign({}, NUM, { placeholder: '1' })))),
-          h('div', { style: 'margin-top:8px' }, pickPeople(st.people, it.who, changed))),
-          h('button', { class: 'icon-btn del', type: 'button', 'aria-label': 'Remove', onclick: () => { const [gone] = st.items.splice(i, 1); drawList(); changed(); undoable('Dish removed', () => { st.items.splice(i, 0, gone); drawList(); changed(); }); } }, '✕')));
-      });
-    }
-    function update() {
-      clear(res);
-      const r = CALC.takeaway(st);
-      if (!r.total) return;
-      res.appendChild(card('Who pays what', stats(stat('Order total', gbp(r.total), 'hero'), stat('Food', gbp(r.foodTotal)), stat('Extras', gbp(r.extras))),
-        h('div', { class: 'list-out', style: 'margin-top:10px' }, st.people.map(p => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 't' }, p.name), h('div', { class: 's' }, 'Food ' + gbp(r.food[p.id]))), h('div', { class: 'r' }, gbp(r.share[p.id]))))),
-        shareRow(() => `Takeaway total ${gbp(r.total)}\n` + st.people.map(p => `${p.name}: ${gbp(r.share[p.id])}`).join('\n'), 'Takeaway split')));
-    }
-    root.append(peopleEditor(st.people, () => { drawList(); changed(); }),
-      card('Order', list, h('button', { class: 'btn ghost sm', type: 'button', style: 'margin-top:6px', onclick: () => { st.items.push({ name: '', price: '', qty: '', who: {} }); drawList(); changed(); } }, '+ Add dish')),
-      card('Extras', h('div', { class: 'grid g3' }, nf('Delivery £', st, 'delivery', changed), nf('Service fee £', st, 'service', changed), nf('Tip £', st, 'tip', changed), nf('Discount £', st, 'discount', changed)),
-        h('div', { style: 'margin-top:10px' }, sf('Share extras', st, 'mode', [['prop', 'In proportion to food'], ['equal', 'Equally']], changed))),
-      res);
-    drawList(); update();
-  }
-});
+countdownTool({ id: 'dates', name: 'Birthdays & dates', icon: '🎂', group: 'Everyday', desc: 'Countdowns to birthdays and anniversaries that repeat every year.', recurring: true });
 
 /* ---------- Notes & checklists ---------- */
 tool({
-  id: 'notes', name: 'Notes & checklists', group: 'Life', icon: '📝',
+  id: 'notes', name: 'Notes & checklists', group: 'Everyday', icon: '📝',
   desc: 'Quick notes and tick-off lists, saved on your phone.',
   render(root) {
     const [st, save] = persisted('notes', { notes: [] });

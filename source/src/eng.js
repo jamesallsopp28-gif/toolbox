@@ -272,10 +272,9 @@ CALC.ohm = function (vals, order) {
   }
   return null;
 };
-tool({
-  id: 'resistor', name: 'Resistors & Ohm’s law', group: 'Engineering', icon: '⚡',
-  desc: 'Read resistor colour bands (4, 5 or 6), find the bands for a value, and solve V = IR / P = VI.',
-  render(root) {
+/* Colour-code and Ohm's law panels – shown as tabs inside the Electronics tool */
+const RESISTOR = {
+  render(root, part) {
     const [st, save] = persisted('resistor', { bands: '4', b1: 'yellow', b2: 'violet', b3: 'black', mul: 'red', tol: 'gold', tc: 'brown', find: '4k7', V: '', I: '', R: '', P: '', order: [] });
     const res = out(), form = h('div'), findOut = h('div'), ohmOut = h('div');
     const changed = () => { save(); update(); };
@@ -322,14 +321,13 @@ tool({
     }
     const ohmChanged = k => { st.order = [k].concat((st.order || []).filter(x => x !== k)); changed(); };
     drawForm();
-    root.append(card('Colour bands', form), res,
-      card('Find the bands for a value', grid(tf('Value', st, 'find', changed, { ph: 'e.g. 4k7' })), findOut),
-      card('Ohm’s law', h('div', { class: 'grid g3' }, nf('Voltage V', st, 'V', ohmChanged), nf('Current A', st, 'I', ohmChanged), nf('Resistance Ω', st, 'R', ohmChanged), nf('Power W', st, 'P', ohmChanged)),
-        h('div', { style: 'height:10px' }), ohmOut, note('Uses the two values you edited most recently.'),
+    if (part === 'ohm') root.append(card('Ohm’s law', h('div', { class: 'grid g3' }, nf('Voltage V', st, 'V', ohmChanged), nf('Current A', st, 'I', ohmChanged), nf('Resistance Ω', st, 'R', ohmChanged), nf('Power W', st, 'P', ohmChanged)),
+        h('div', { style: 'height:10px' }), ohmOut, note('Enter any two – uses the two you edited most recently.'),
         h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { st.V = st.I = st.R = st.P = ''; st.order = []; Store.set('resistor', st); route(); } }, 'Clear')));
+    else root.append(card('Colour bands', form), res, card('Find the bands for a value', grid(tf('Value', st, 'find', changed, { ph: 'e.g. 4k7' })), findOut));
     update();
   }
-});
+};
 
 /* ---------- Threads & tap drills ---------- */
 const THREADS = [
