@@ -305,11 +305,12 @@ function receiptEditor(root, st, save, saveNow) {
         let chips = countChips(people, it.people = it.people || {}, it.qty, () => { persist(); recalc(); });
         const chipBox = h('div', null, chips);
         const onQty = () => { persist(); recalc(); clear(chipBox).append(chips = countChips(people, it.people, num(it.qty) || 1, () => { persist(); recalc(); })); };
-        itemsBox.append(h('div', { class: 'rc-row' }, h('div', { style: 'display:flex;gap:6px;align-items:flex-end' },
-          h('div', { class: 'lgrid', style: 'grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1.4fr)' }, field('Item', bind(it, 'name', () => { persist(); recalc(); }, { type: 'text' })), field('Qty', bind(it, 'qty', onQty, Object.assign({}, NUM))), field('Price £', bind(it, 'price', () => { delete it.was; persist(); recalc(); }, Object.assign({}, NUM)))),
-          h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0 0 4px', 'aria-label': 'Remove item', onclick: () => { const [gone] = r.items.splice(idx, 1); persist(); drawItems(); drawAdj(); undoable('Item removed', () => { r.items.splice(idx, 0, gone); persist(); drawItems(); drawAdj(); }); } }, '✕')),
+        const rowEl = h('div', { class: 'rc-row' }, h('div', { style: 'display:flex;gap:6px;align-items:flex-end' },
+          h('div', { class: 'lgrid', style: 'grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1.4fr)' }, field('Item', bind(it, 'name', () => { persist(); recalc(); }, { type: 'text' })), field('Qty', bind(it, 'qty', onQty, Object.assign({}, NUM)), null, null, { stepper: true, min: 1 }), field('Price £', bind(it, 'price', () => { delete it.was; persist(); recalc(); }, Object.assign({}, NUM)))),
+          h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0 0 4px', 'aria-label': 'Remove item', onclick: () => { const [gone] = r.items.splice(idx, 1); persist(); drawItems(); drawAdj(); undoable('Item removed', () => { r.items.splice(idx, 0, gone); persist(); drawItems(); drawAdj(); }, { item: gone, arr: r.items, idx: idx }); } }, ic('x', 16))),
           it.was ? h('div', { class: 'tiny warn' }, `Auto-corrected from £${num(it.was).toFixed(2)} so the receipt adds up – check against the photo`) : null,
-          it.note ? h('div', { class: 'tiny muted' }, it.note) : null, fin, chipBox));
+          it.note ? h('div', { class: 'tiny muted' }, it.note) : null, fin, chipBox);
+        itemsBox.append(swipeable(rowEl, { left: () => { const d = rowEl.querySelector('.icon-btn.del'); if (d) d.click(); } }));
       });
       itemsBox.append(h('button', { class: 'btn ghost sm', type: 'button', style: 'margin-top:8px', onclick: () => { r.items.push({ id: uid(), name: '', qty: 1, price: '', people: {} }); persist(); drawItems(); drawAdj(); const ins = itemsBox.querySelectorAll('.rc-row input[type=text]'); if (ins.length) ins[ins.length - 1].focus(); } }, '+ Add item'),
         note('Price is the line total as printed. Tap names to say who had it – tap again for ×2, ×3… Nobody ticked = shared by everyone.'));
@@ -326,7 +327,7 @@ function receiptEditor(root, st, save, saveNow) {
         field(a.kind === 'charge' ? 'Charge' : 'Discount', bind(a, 'name', persist, { type: 'text' })), field('£', bind(a, 'amount', () => { persist(); recalc(); }, Object.assign({}, NUM))),
         field('Type', sel(a, 'kind', [['discount', '− Discount'], ['charge', '+ Charge / service']], () => { persist(); drawAdj(); recalc(); })),
         field('Applies to', sel(a, 'target', opts(), () => { persist(); recalc(); }))),
-        h('button', { class: 'icon-btn del', type: 'button', 'aria-label': 'Remove', onclick: () => { const [gone] = r.adj.splice(idx, 1); persist(); drawAdj(); recalc(); undoable('Removed', () => { r.adj.splice(idx, 0, gone); persist(); drawAdj(); recalc(); }); } }, '✕')),
+        h('button', { class: 'icon-btn del', type: 'button', 'aria-label': 'Remove', onclick: () => { const [gone] = r.adj.splice(idx, 1); persist(); drawAdj(); recalc(); undoable('Removed', () => { r.adj.splice(idx, 0, gone); persist(); drawAdj(); recalc(); }, { item: gone, arr: r.adj, idx: idx }); } }, ic('x', 16))),
         a.was ? h('div', { class: 'tiny warn', style: 'margin:-4px 0 6px' }, `Auto-corrected from £${num(a.was).toFixed(2)} – check against the photo`) : null);
     });
     adjBox.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { r.adj.push({ id: uid(), name: 'Discount', amount: '', kind: 'discount', target: 'all' }); persist(); drawAdj(); } }, '+ Discount'),
@@ -385,7 +386,8 @@ function receiptEditor(root, st, save, saveNow) {
   const detailsBox = h('div');
   function detailsDraw() {
     clear(detailsBox).append(grid(field('Description', bind(r, 'store', () => { r.storeEdited = true; persist(); }, { type: 'text', placeholder: 'e.g. Tesco shop' })), tf('Date', r, 'date', persist, { type: 'date' }),
-      people.length ? sf('Paid by', r, 'paidBy', people.map(p => [p.id, p.name]), () => { persist(); recalc(); }) : null, nf('Receipt total £ (to check)', r, 'total', () => { persist(); recalc(); })));
+      people.length ? sf('Paid by', r, 'paidBy', people.map(p => [p.id, p.name]), () => { persist(); recalc(); }) : null, nf('Receipt total £ (to check)', r, 'total', () => { persist(); recalc(); })),
+      (() => { if (r.logSpend === undefined) r.logSpend = true; const me = findMe(people, Prefs.get()); return h('div', { style: 'margin-top:10px' }, cf(me ? `Add ${me.name === 'Me' ? 'my' : me.name + '’s'} share to Spending tracker` : 'Add my share to Spending tracker', r, 'logSpend', persist), me ? null : note('Name yourself "Me" in People (or set your name in Settings) so it knows which share is yours.')); })());
   }
   function commit() {
     const c = CALC.receiptCalc(r, people);
@@ -393,9 +395,18 @@ function receiptEditor(root, st, save, saveNow) {
     if (!people.length) return toast('Add people first');
     const w = {}; people.forEach(p => w[p.id] = Math.round((c.perPerson[p.id] || 0) * 100));
     const data = { desc: r.store || 'Receipt', amount: c.finalTotal.toFixed(2), paidBy: r.paidBy, w, uneven: true, receipt: clone(r) };
-    const e = st.editing && st.expenses.find(x => x.id === st.editing);
-    if (e) Object.assign(e, data); else st.expenses.push({ id: uid(), ...data });
-    toast(`${e ? 'Updated' : 'Added'} ${gbp(c.finalTotal)} – split by item`); exit();
+    let e = st.editing && st.expenses.find(x => x.id === st.editing);
+    if (e) Object.assign(e, data); else { e = { id: uid(), ...data }; st.expenses.push(e); }
+    const me = findMe(people, Prefs.get());
+    if (r.logSpend !== false && me && c.perPerson[me.id] > 0) {
+      const sp = Store.get('spending', null) || { cats: clone(SPEND_CATS), entries: [], rules: SPEND_RULES, tab: 'month', month: monthKey(new Date()) };
+      const names = (sp.cats || SPEND_CATS).map(x => x.name); let cat = CALC.categorise(r.store || '', sp.rules || SPEND_RULES);
+      if ((cat === 'Other' || !names.includes(cat)) && STORES.slice(0, 13).some(n => rcKey(r.store).includes(rcKey(n).replace(/ s$/, '')))) cat = 'Groceries';
+      if (!names.includes(cat)) cat = names.includes('Other') ? 'Other' : names[0];
+      const entry = { id: 'rc-' + e.id, date: r.date || todayISO(), amount: c.perPerson[me.id].toFixed(2), cat, note: `${r.store || 'Receipt'} (my share)`, auto: 'receipt' };
+      sp.entries = sp.entries || []; const i = sp.entries.findIndex(x => x.id === entry.id); if (i >= 0) sp.entries[i] = entry; else sp.entries.push(entry); Store.set('spending', sp);
+    }
+    toast(`${st.editing ? 'Updated' : 'Added'} ${gbp(c.finalTotal)} – split by item`); exit();
   }
   root.append(h('div', { class: 'btn-row', style: 'margin:0 0 12px' }, h('button', { class: 'btn ghost sm', type: 'button', onclick: async () => { if (!r.items.length || await ask('Leave without adding this receipt? Your progress is kept for next time.', 'Leave')) { st.view = ''; if (st.editing) { st.receiptDraft = null; st.editing = null; } saveNow(); route(); } } }, '‹ Bill splitter'),
     h('button', { class: 'btn danger sm', type: 'button', onclick: async () => { if (await ask('Discard this receipt?', 'Discard')) exit(); } }, 'Discard')),

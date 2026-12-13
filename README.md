@@ -1,12 +1,13 @@
 # Toolbox – installation guide
 
-Toolbox is a single web app with 21 tools, organised in a sidebar menu. Once it is on your Home Screen it opens full screen like a normal app and works offline. Everything you type in is saved **on your phone only**.
+Toolbox is a single web app with 49 tools, organised into four sections (Money, Study, Engineering, Everyday) with a tab bar along the bottom. Once it is on your Home Screen it opens full screen like a normal app and works offline. Everything you type in is saved **on your phone only**.
 
 ## What's in this folder
 
 | File | What it is |
 |---|---|
-| `index.html` | The whole app: all tools, styling and code |
+| `index.html` | The app: home page, Money, Everyday and most Study tools, styling and code |
+| `eng.bundle.js`, `study.bundle.js`, `qr.bundle.js` | Engineering tools, the bigger Study tools and the QR maker. Each loads only the first time you open one of its tools, so the app starts faster |
 | `manifest.webmanifest` | App name, colours and icons, so it can be installed |
 | `sw.js` | Service worker that lets the app work offline |
 | `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`, `favicon.png` | App icons |
@@ -63,13 +64,28 @@ The repository is public, so anyone could see the app's code. They can't see you
 
 ## Using it
 
-- The **Home** page greets you and sums up what you've entered across the tools: what's coming up in the next couple of weeks (deadlines, birthdays, bills due, subscription renewals), a money snapshot (take-home pay, bills, subscriptions, what's left each month, savings progress, what you're owed), study (next deadline, degree average and the mark you still need) and pinned notes or unfinished checklists. Tap anything to jump to that tool. Below that is the full list of tools. In **Settings**, add your name for the greeting and pick which summary cards to show.
-- Tap **☰** (or swipe in from the left edge) to open the tool menu. Use the search box to find a tool by name.
-- Your changes save automatically as you type.
-- **Settings & backup** (the ⚙ icon) has:
-  - **Save backup file** or **Copy as text**. Make a backup before you change phones or clear browser data.
-  - **Restore**, to bring a backup back.
-  - **Theme** (match your phone, light or dark).
+- **Tab bar:** Home · Money · Study · Engineering · Everyday sit along the bottom. Each section lists its tools with the ones you use most at the top.
+- **Home** greets you and sums up what's coming up (deadlines, birthdays, bills, renewals), money, study and pinned notes. Tap anything to jump to that tool. Your most-used tools sit near the top.
+- **Search does things.** Type in the search box on Home or any section: "split bill", "add deadline", "scan receipt", "back up". Type a spend like **£12 Tesco food** and it offers to log it straight away.
+- **Hide tools you don't use:** **Settings → Tools shown**. Hidden tools disappear from the tabs, Home and search. Tick them again any time.
+- **Remembers your place:** going back to a page returns you to where you'd scrolled.
+- Your changes save as you type. A small **Saved ✓** appears at the top each time.
+- **Settings** (the cog icon) has backup and restore, theme, sync, app lock and calendar export.
+
+### Small things that make it quicker
+
+- **Tap a number to replace it.** Tapping a number box selects what's there, so you just type the new value.
+- **− / + buttons** on small counts (people, quantities, servings, dice, sessions).
+- **More options:** advanced inputs (pension type, interest rates, inflation, safety factors and so on) are folded away under **More options** with sensible defaults.
+- **ⓘ buttons** explain jargon such as AER, Cpk, nut factor or repayment threshold.
+- **Clear error messages:** a box with something that isn't a number, or a negative where one doesn't make sense, says what's wrong underneath. Deadlines warn if the date has already passed.
+- **How to use:** every tool has a three-step guide folded at the top. It opens by itself the first time, with a tip for the main tools.
+- **Try with example data** on the list tools, so you can see how they work before typing anything. **Clear it** puts things back.
+- **Swipe** a row left to delete it. Swipe a checklist item right to tick it off.
+- **Same again:** the copy icon on bills, subscriptions, mileage trips, split costs and spending entries duplicates the row.
+- **Recently deleted:** anything you delete is kept for 30 days in **Settings → Recently deleted**, where you can restore it.
+- **Sync dot:** with sync turned on, a dot in the top bar shows green (synced), amber (waiting or offline) or red (a problem – tap it).
+- **Offline banner:** a strip at the top tells you when you're offline. Everything still works, apart from live currency rates and sync.
 
 ## Updating the app later
 
@@ -79,13 +95,14 @@ If you ever move the app to a different web address, the data won't move with it
 
 ## Scanning receipts (Bill splitter)
 
-In **Bill splitter**, tap **🧾 Scan a receipt** and take or choose a photo.
+In **Bill splitter**, tap **Scan a receipt** and take or choose a photo.
 
 - Toolbox reads the receipt **on your phone**, so the photo is never uploaded. It finds each item, its quantity, any discounts (Clubcard or Nectar prices, multi-buy savings, coupons, staff discount) and charges (service charge), plus the receipt total.
 - **Discounts are applied automatically.** An item discount comes off that item. A multi-buy saving is shared between the matching items. Whole-receipt discounts and service charges are spread across all items in proportion to their price. Each item shows its final price, and the price per unit when there are several.
 - **Group identical items** combines duplicate lines (e.g. 2 × Coca Cola), with the discount applied to the group.
 - **Tap who had what.** Tap a name once for one item, again for ×2, ×3 and so on. Items nobody is ticked on are shared by everyone. "Who pays what" updates as you go, to the penny.
 - **Check:** the app compares its total with the receipt total. If OCR misread a digit (0/6, 1/7, 3/8…), it tries to fix it so the numbers add up, and marks the fix for you to check against the photo.
+- **Add my share to Spending tracker** (on by default) logs your share in Spending tracker too. It finds you as the person called "Me", or by the name you set in Settings.
 - **Add to bill splitter** saves it as one cost, split by item. You can reopen it later with **Edit items & who had what**.
 - For long receipts, use **+ Add next part**. You can also correct the text that was read and tap **Re-read items from text**, or add items by hand.
 - **Tips:** lay the receipt flat in good light, fill the frame, and avoid shadows.
@@ -94,11 +111,14 @@ In **Bill splitter**, tap **🧾 Scan a receipt** and take or choose a photo.
 
 ## Features
 
-- **Favourites:** tap ☆ at the top of any tool. Favourites show first in the menu and as shortcuts on the home page. You can reorder them in Settings.
+- **Favourites:** tap the star at the top of any tool. Favourites show as shortcuts on the home page. You can reorder them in Settings.
 - **Quick add:** the **+** button on the home page logs spending, a deadline, a note or a shopping-list item in a couple of taps.
-- **Undo:** deleting a row, person, note, card or entry shows an **Undo** button for 6 seconds.
+- **Type spending like a text:** in quick add (or **Type or paste it** in Spending tracker), write "£12 Tesco food" or "8.50 coffee yesterday". You can also paste a bank notification or email ("You spent £23.40 at TESCO STORES"). It picks out the amount, the shop, the category and the date. **Same again** chips re-log your recent spends in one tap.
+- **Bills flow into spending:** monthly bills from Bills & costs are logged in Spending tracker on their due day. Turn this off in **Spending tracker → Budgets & rules**.
+- **Settle up properly:** in Bill splitter, tap a person to add their Monzo.me or PayPal.me link, or their bank details. Settle up then shows a **Pay** button (or **Copy bank details**) and **Mark paid**, which records the payment so the balances update. The shared summary includes the payment links.
+- **Undo:** deleting a row, person, note, card or entry shows an **Undo** button for 6 seconds. After that it's still in **Recently deleted** for 30 days.
 - **Share:** the bill splitter, fuel, rent split, mileage and team picker results can go straight to WhatsApp, the share sheet, or the clipboard.
-- **Add to calendar:** the 📅 buttons on deadlines, birthdays, bills, subscriptions, classes, car dates and warranties add an event with a reminder. You get an `.ics` file for Apple or Outlook calendars, or a Google Calendar link. To add everything at once, use **Settings → Calendar → Export to calendar**.
+- **Add to calendar:** the calendar buttons on deadlines, birthdays, bills, subscriptions, classes, car dates and warranties add an event with a reminder. You get an `.ics` file for Apple or Outlook calendars, or a Google Calendar link. To add everything at once, use **Settings → Calendar → Export to calendar**.
 - **Charts over time:** a snapshot is saved each month. Spending tracker, Net worth and Savings goal chart it.
 - **Bank statement import:** in **Spending tracker → Import CSV**, choose a CSV export from your bank. Outgoing payments are imported and sorted into categories by keyword. You can edit the rules.
 - **App lock:** **Settings → App lock** sets a 4–8 digit PIN. This stops casual snooping, but the data itself isn't encrypted.

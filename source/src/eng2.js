@@ -42,7 +42,7 @@ tool({
         note('Uses the overall sample standard deviation, so strictly these are Pp/Ppk. 1.33 is a common minimum; 1.67 for critical features. Assumes a normal, stable process – check with a control chart.')));
     }
     const ta = h('textarea', { style: 'min-height:110px', placeholder: 'Paste measurements – spaces, commas or new lines' }); ta.value = st.data; ta.addEventListener('input', () => { st.data = ta.value; changed(); });
-    root.append(card('Data', ta, h('div', { style: 'height:10px' }), grid(nf('Lower spec limit (LSL)', st, 'lsl', changed), nf('Upper spec limit (USL)', st, 'usl', changed))), res);
+    root.append(card('Data', ta, h('div', { style: 'height:10px' }), grid(nf('Lower spec limit (LSL)', st, 'lsl', changed, { neg: true }), nf('Upper spec limit (USL)', st, 'usl', changed, { neg: true }))), res);
     update();
   }
 });
@@ -97,7 +97,7 @@ tool({
       res.append(card(null, stats(...items), note('T = K·F·d. Nut factor K ≈ 0.2 dry/plain steel, 0.15–0.18 lightly oiled, 0.10–0.13 with MoS₂ or wax. Real preload can vary ±25% with torque control – use the fastener maker’s data for critical joints.')));
     }
     root.append(card(null, grid(sf('Size (coarse)', st, 'size', Object.keys(BOLT_AS), changed), sf('Property class', st, 'cls', Object.keys(BOLT_CLASS), changed), nf('Target preload (% of proof load)', st, 'pct', changed, { hint: '75% reusable, up to 90% permanent' }),
-      sf('Nut factor K', st, 'K', [['0.2', '0.20 dry'], ['0.18', '0.18 light oil'], ['0.15', '0.15 oiled'], ['0.12', '0.12 MoS₂'], ['0.3', '0.30 zinc plated dry']], changed), nf('Check a torque (N·m, optional)', st, 'torque', changed))), res);
+      sf('Nut factor K', st, 'K', [['0.2', '0.20 dry'], ['0.18', '0.18 light oil'], ['0.15', '0.15 oiled'], ['0.12', '0.12 MoS₂'], ['0.3', '0.30 zinc plated dry']], changed)), more(nf('Check a torque (N·m, optional)', st, 'torque', changed))), res);
     update();
   }
 });
@@ -160,7 +160,7 @@ tool({
         note('L10 = (C/P)^p × a1, with p = 3 for ball and 10/3 for roller bearings. P = X·Fr + Y·Fa – take X and Y from the bearing catalogue when there is axial load. Ignores lubrication and contamination factors (aISO).')));
     }
     root.append(card(null, grid(sf('Type', st, 'type', [['ball', 'Ball bearing'], ['roller', 'Roller bearing']], changed), nf('Dynamic rating C (kN)', st, 'C', changed), nf('Radial load Fr (kN)', st, 'Fr', changed), nf('Axial load Fa (kN)', st, 'Fa', changed),
-      nf('X factor', st, 'X', changed), nf('Y factor', st, 'Y', changed), nf('Speed (rpm)', st, 'n', changed), sf('Reliability', st, 'rel', Object.keys(RELIAB).map(k => [k, k + '%']), changed))), res);
+      nf('Speed (rpm)', st, 'n', changed)), more(nf('X factor', st, 'X', changed), nf('Y factor', st, 'Y', changed), sf('Reliability', st, 'rel', Object.keys(RELIAB).map(k => [k, k + '%']), changed))), res);
     update();
   }
 });
@@ -187,7 +187,7 @@ tool({
       res.append(card(null, stats(...items), note('Use pitch diameters. Wrap below about 120° on the small pulley risks slip (V-belts) or tooth jump (timing belts).')));
     }
     root.append(card(null, grid(nf('Driver pulley d (mm)', st, 'd', changed), nf('Driven pulley D (mm)', st, 'D', changed), nf('Centre distance C (mm)', st, 'C', changed), nf('Driver speed (rpm)', st, 'n', changed),
-      nf('Timing belt pitch (mm, optional)', st, 'pitch', changed), nf('Stock belt length (mm, optional)', st, 'stock', changed))), res);
+      ), more(nf('Timing belt pitch (mm, optional)', st, 'pitch', changed), nf('Stock belt length (mm, optional)', st, 'stock', changed))), res);
     update();
   }
 });
@@ -218,8 +218,8 @@ tool({
         isFinite(r.inertia) ? stat('Load : motor inertia', h('span', { class: r.inertia <= 10 ? 'good' : r.inertia <= 30 ? 'warn' : 'bad' }, fmt(r.inertia, 1) + ' : 1')) : null),
         note(`Running force ${fmt(r.Fst, 1)} N (belt friction on slider bed${num(st.incline) ? ' + lifting' : ''}), acceleration force ${fmt(r.Facc, 1)} N at ${sig(r.a, 3)} m/s². Use μ ≈ 0.3–0.5 for a belt sliding on a bed, 0.03–0.05 on rollers. Under about 10:1 inertia ratio keeps servo/BLDC tuning easy.`)));
     }
-    root.append(card('Load & belt', grid(nf('Load on belt (kg)', st, 'load', changed), nf('Belt mass (kg)', st, 'beltMass', changed), nf('Belt speed (m/s)', st, 'speed', changed), nf('Drum diameter (mm)', st, 'drum', changed), nf('Incline (°)', st, 'incline', changed), nf('Friction μ', st, 'mu', changed), nf('Time to full speed (s)', st, 'tacc', changed))),
-      card('Drive', grid(nf('Gear ratio', st, 'ratio', changed), nf('Gearbox efficiency (%)', st, 'eff', changed), nf('Drum + pulley inertia (kg·m²)', st, 'Jdrum', changed, { hint: 'Solid drum ≈ ½ m r²' }), nf('Motor rotor inertia (kg·m²)', st, 'Jmotor', changed), nf('Safety factor', st, 'sf', changed))), res);
+    root.append(card('Load & belt', grid(nf('Load on belt (kg)', st, 'load', changed), nf('Belt mass (kg)', st, 'beltMass', changed), nf('Belt speed (m/s)', st, 'speed', changed), nf('Drum diameter (mm)', st, 'drum', changed), nf('Friction μ', st, 'mu', changed), nf('Time to full speed (s)', st, 'tacc', changed)), more(nf('Incline (°)', st, 'incline', changed, { neg: true }))),
+      card('Drive', grid(nf('Gear ratio', st, 'ratio', changed), nf('Gearbox efficiency (%)', st, 'eff', changed, { max: 100 })), more(nf('Drum + pulley inertia (kg·m²)', st, 'Jdrum', changed, { hint: 'Solid drum ≈ ½ m r²' }), nf('Motor rotor inertia (kg·m²)', st, 'Jmotor', changed), nf('Safety factor', st, 'sf', changed))), res);
     update();
   }
 });
@@ -256,8 +256,8 @@ tool({
           h('button', { class: 'btn ghost sm', type: 'button', onclick: () => download(`cycloid-N${st.N}-R${st.R}-e${st.e}.txt`, xyz(), 'text/plain') }, 'Download .txt')),
         note('XYZ points (mm) suit SolidWorks "Curve Through XYZ Points" and Fusion/Onshape spline import scripts.')));
     }
-    root.append(card('Parameters', grid(nf('Ring pins N', st, 'N', changed), nf('Pin circle radius R (mm)', st, 'R', changed), nf('Ring pin radius rp (mm)', st, 'rp', changed), nf('Eccentricity e (mm)', st, 'e', changed),
-      nf('Output pins (count)', st, 'outPins', changed), nf('Output pin Ø (mm)', st, 'outPinD', changed), nf('Output pin PCD (mm)', st, 'outPCD', changed))), res);
+    root.append(card('Parameters', grid(nf('Ring pins N', st, 'N', changed, { stepper: true, min: 3 }), nf('Pin circle radius R (mm)', st, 'R', changed), nf('Ring pin radius rp (mm)', st, 'rp', changed), nf('Eccentricity e (mm)', st, 'e', changed),
+      ), more(nf('Output pins (count)', st, 'outPins', changed, { stepper: true, min: 0 }), nf('Output pin Ø (mm)', st, 'outPinD', changed), nf('Output pin PCD (mm)', st, 'outPCD', changed))), res);
     update();
   }
 });
@@ -300,8 +300,8 @@ tool({
         h('p', { class: 'small', style: 'margin-top:8px' }, h('code', null, `servoWrite(coxa, ${Math.round(sC)}); servoWrite(femur, ${Math.round(sF)}); servoWrite(tibia, ${Math.round(sT)});`))));
     }
     root.append(card('Leg', h('div', { class: 'grid g3' }, nf('Coxa (mm)', st, 'coxa', changed), nf('Femur (mm)', st, 'femur', changed), nf('Tibia (mm)', st, 'tibia', changed))),
-      card('Foot position (mm)', h('div', { class: 'grid g3' }, nf('x (out)', st, 'x', changed), nf('y (side)', st, 'y', changed), nf('z (up)', st, 'z', changed))),
-      card('Servo mapping', h('div', { class: 'grid g3' }, nf('Coxa offset °', st, 'offC', changed), nf('Femur offset °', st, 'offF', changed), nf('Tibia offset °', st, 'offT', changed), cf('Invert coxa', st, 'invC', changed), cf('Invert femur', st, 'invF', changed), cf('Invert tibia', st, 'invT', changed))), res);
+      card('Foot position (mm)', h('div', { class: 'grid g3' }, nf('x (out)', st, 'x', changed, { neg: true }), nf('y (side)', st, 'y', changed, { neg: true }), nf('z (up)', st, 'z', changed, { neg: true }))),
+      card('Servo mapping', fold('Offsets and directions', h('div', { class: 'grid g3' }, nf('Coxa offset °', st, 'offC', changed, { neg: true }), nf('Femur offset °', st, 'offF', changed, { neg: true }), nf('Tibia offset °', st, 'offT', changed, { neg: true }), cf('Invert coxa', st, 'invC', changed), cf('Invert femur', st, 'invF', changed), cf('Invert tibia', st, 'invT', changed)))), res);
     update();
   }
 });

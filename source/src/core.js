@@ -1,17 +1,17 @@
 'use strict';
 /* ================= Core: storage, DOM helpers, formatting ================= */
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '3.0.0';
 const TOOLS = [];
 const GROUPS = ['Money', 'Uni & study', 'Engineering', 'Everyday'];
 const CALC = {}; // pure calculation functions (exposed for testing)
-function tool(def) { TOOLS.push(def); }
+function tool(def) { const i = TOOLS.findIndex(t => t.id === def.id); if (i >= 0) { Object.assign(TOOLS[i], def); delete TOOLS[i].lazy; } else TOOLS.push(def); }
 
 /* DOM append() would print "null" for empty optional parts – skip them everywhere instead. */
 (() => { const ap = Element.prototype.append; Element.prototype.append = function (...nodes) { return ap.apply(this, nodes.flat(Infinity).filter(n => n != null && n !== false)); }; })();
 const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
 
-const NOSYNC = new Set(['_sync', '_lock', '_mtime', '_meta', '_recent', '_last']);
+const NOSYNC = new Set(['_sync', '_lock', '_mtime', '_meta', '_recent', '_last', '_usage', '_trash']);
 const Store = (() => {
   const mem = {};
   let ok = false;
@@ -33,6 +33,7 @@ const Store = (() => {
         const mt = this.get('_mtime', {}); mt[key] = mtime || Date.now();
         try { const t = JSON.stringify(mt); if (ok) localStorage.setItem(P + '_mtime', t); else mem._mtime = t; } catch (e) {}
         if (!mtime && this.onChange) try { this.onChange(key); } catch (e) {}
+        if (!mtime && key[0] !== '_' && key !== 'history' && typeof savedFlash === 'function') savedFlash();
       }
     },
     remove(key) { try { if (ok) localStorage.removeItem(P + key); else delete mem[key]; } catch (e) {} },
@@ -49,11 +50,13 @@ const Store = (() => {
 })();
 
 /** Load persisted state for a tool, filling in any missing default keys. Returns [state, save]. */
+const PERSIST = {};
 function persisted(key, def) {
   const s = Store.get(key, def);
   const st = (s && typeof s === 'object') ? s : clone(def);
   for (const k in def) if (!(k in st)) st[k] = clone(def[k]);
   let t = null;
+  PERSIST[key] = st;
   const save = () => { clearTimeout(t); t = setTimeout(() => Store.set(key, st), 150); };
   return [st, save];
 }
@@ -123,7 +126,32 @@ const MFMT = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }
 function addMonths(d, n) { const day = d.getDate(); const r = new Date(d.getFullYear(), d.getMonth() + n, 1); const last = new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate(); r.setDate(Math.min(day, last)); return r; }
 
 /* ================= UI building blocks ================= */
-const NUM = { type: 'number', inputmode: 'decimal', step: 'any' };
+const NUM = { type: 'text', inputmode: 'decimal', autocomplete: 'off', enterkeyhint: 'done' };   // decimal keypad; text so a tap can select the old value
+const NUMNEG = { type: 'number', step: 'any', enterkeyhint: 'done' };                            // keyboard with a minus sign
+/* Explain a term in a small sheet (ⓘ buttons) */
+function infoBtn(term, text) { return h('button', { class: 'info-btn', type: 'button', 'aria-label': 'What is ' + term + '?', onclick: e => { e.preventDefault(); e.stopPropagation(); sheet(term, () => h('p', { style: 'font-size:16px;line-height:1.5' }, text)); } }, 'i'); }
+function glossFor(label) { if (typeof GLOSS === 'undefined' || typeof label !== 'string') return null; for (const [re, term, text] of GLOSS_RE()) if (re.test(label)) return [term, text]; return null; }
+/* Inline validation for number boxes */
+function validateNum(input, opts = {}) {
+  const msg = h('span', { class: 'err-msg', role: 'alert' });
+  const check = () => {
+    const v = String(input.value || '').trim(); let m = '';
+    if (v !== '') { const n = parseFloat(v.replace(/[,£\s]/g, '')); if (!isFinite(n) || !/^[-+]?[£]?\s*[\d,]*\.?\d*\s*$/.test(v)) m = 'Enter a number, e.g. 12.5';
+      else if (opts.min != null && n < opts.min) m = opts.min === 0 ? 'Can’t be negative' : `Must be at least ${opts.min}`;
+      else if (opts.max != null && n > opts.max) m = `Must be ${opts.max} or less`; }
+    msg.textContent = m; input.classList.toggle('invalid', !!m);
+  };
+  input.addEventListener('input', check); input.addEventListener('blur', check); setTimeout(check, 0);
+  return msg;
+}
+function stepperWrap(input, opts = {}) {
+  const by = opts.stepBy || 1, min = opts.min ?? 0, max = opts.max ?? Infinity;
+  const go = d => { let v = num(input.value) + d * by; v = Math.min(max, Math.max(min, Math.round(v * 1000) / 1000)); input.value = String(v); input.dispatchEvent(new Event('input', { bubbles: true })); };
+  return h('div', { class: 'stepper' }, h('button', { type: 'button', 'aria-label': 'Decrease', onclick: e => { e.preventDefault(); go(-1); } }, '−'), input, h('button', { type: 'button', 'aria-label': 'Increase', onclick: e => { e.preventDefault(); go(1); } }, '+'));
+}
+/* Collapsible sections */
+function more(...kids) { return h('details', { class: 'more' }, h('summary', null, 'More options'), h('div', { class: 'grid', style: 'margin-top:10px' }, ...kids)); }
+function fold(title, ...kids) { return h('details', { class: 'more' }, h('summary', null, title), h('div', { style: 'margin-top:10px' }, ...kids)); }
 function bind(state, key, onChange, attrs = {}) {
   const isCheck = attrs.type === 'checkbox';
   const el = h('input', attrs);
@@ -138,16 +166,22 @@ function sel(state, key, options, onChange) {
   el.addEventListener('change', () => { state[key] = el.value; onChange && onChange(key); });
   return el;
 }
-function field(label, control, hint, cls) { return h('label', { class: 'field' + (cls ? ' ' + cls : '') }, h('span', { class: 'lbl' }, label), control, hint ? h('span', { class: 'hint' }, hint) : null); }
+function field(label, control, hint, cls, opts = {}) {
+  const g = glossFor(label);
+  const isNum = control && control.tagName === 'INPUT' && (control.inputMode === 'decimal' || control.type === 'number');
+  const inner = isNum && opts.stepper ? stepperWrap(control, opts) : control;
+  return h('label', { class: 'field' + (cls ? ' ' + cls : '') }, h('span', { class: 'lbl' }, label, g ? infoBtn(g[0], g[1]) : null), inner,
+    isNum ? validateNum(control, { min: opts.neg ? null : (opts.min ?? 0), max: opts.max }) : null, hint ? h('span', { class: 'hint' }, hint) : null);
+}
 function nf(label, state, key, onChange, opts = {}) {
-  return field(label, bind(state, key, onChange, Object.assign({}, NUM, { placeholder: opts.ph ?? '', min: opts.min, step: opts.step || 'any' })), opts.hint, opts.cls);
+  return field(label, bind(state, key, onChange, Object.assign({}, opts.neg ? NUMNEG : NUM, { placeholder: opts.ph ?? '' })), opts.hint, opts.cls, opts);
 }
 function tf(label, state, key, onChange, opts = {}) { return field(label, bind(state, key, onChange, { type: opts.type || 'text', placeholder: opts.ph || '' }), opts.hint, opts.cls); }
 function sf(label, state, key, options, onChange, opts = {}) { return field(label, sel(state, key, options, onChange), opts.hint, opts.cls); }
 function cf(label, state, key, onChange) { return field(label, bind(state, key, onChange, { type: 'checkbox' }), null, 'chk'); }
 function card(title, ...kids) { return h('section', { class: 'card' }, title ? h('h3', null, title) : null, ...kids); }
 function grid(...kids) { return h('div', { class: 'grid' }, ...kids); }
-function stat(k, v, cls) { return h('div', { class: 'stat' + (cls ? ' ' + cls : '') }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v)); }
+function stat(k, v, cls) { const g = glossFor(k); return h('div', { class: 'stat' + (cls ? ' ' + cls : '') }, h('div', { class: 'k' }, k, g ? infoBtn(g[0], g[1]) : null), h('div', { class: 'v' }, v)); }
 function stats(...items) { return h('div', { class: 'stats' }, ...items); }
 function table(head, rows, opts = {}) {
   return h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
@@ -156,7 +190,14 @@ function table(head, rows, opts = {}) {
 }
 function bar(frac) { return h('div', { class: 'bar' }, h('i', { style: { width: Math.max(0, Math.min(1, frac || 0)) * 100 + '%' } })); }
 function pill(text, tone) { return h('span', { class: 'pill' + (tone ? ' ' + tone : '') }, text); }
-function note(...t) { return h('p', { class: 'note' }, ...t); }
+/* Small print: short notes stay visible; long ones fold behind ⓘ so screens stay clean. Warnings always show. */
+function note(...t) {
+  const txt = t.map(x => typeof x === 'string' ? x : (x && x.textContent) || '').join('');
+  const urgent = t.some(x => x && x.nodeType === 1 && /\b(warn|bad|err)\b/.test(x.className || ''));
+  if (urgent || txt.length <= 95) return h('p', { class: 'note' }, ...t);
+  const first = (txt.match(/^.{20,70}?[.:!?](\s|$)/) || [txt.slice(0, 60).replace(/\s\S*$/, '') + '…'])[0].trim();
+  return h('details', { class: 'fine' }, h('summary', null, h('span', { class: 'fi' }, 'i'), first), h('p', { class: 'note', style: 'margin-top:4px' }, ...t));
+}
 function seg(options, value, onPick) {
   const wrap = h('div', { class: 'seg', role: 'tablist' });
   const draw = v => { clear(wrap); for (const [val, label] of options) wrap.appendChild(h('button', { class: val === v ? 'on' : null, type: 'button', onclick: () => { draw(val); onPick(val); } }, label)); };
@@ -184,8 +225,9 @@ function out() { return h('div'); } // output container; tools fill it in update
  * Editable list of rows. Edits update the row objects in place and call onChange
  * (the list itself re-renders only on add/remove so typing never loses focus).
  */
-function listEditor({ rows, fields, make, onChange, addLabel = 'Add', empty }) {
+function listEditor({ rows, fields, make, onChange, addLabel = 'Add', empty, dup }) {
   const body = h('div');
+  const doneKey = (fields.find(f => f.type === 'check' && f.key === 'done') || {}).key;
   function render() {
     clear(body);
     if (!rows.length && empty) body.appendChild(h('p', { class: 'muted small' }, empty));
@@ -195,11 +237,17 @@ function listEditor({ rows, fields, make, onChange, addLabel = 'Add', empty }) {
         let c;
         if (f.type === 'select') c = sel(r, f.key, typeof f.options === 'function' ? f.options() : f.options, () => onChange());
         else if (f.type === 'check') c = bind(r, f.key, () => onChange(), { type: 'checkbox' });
-        else if (f.type === 'num') c = bind(r, f.key, () => onChange(), Object.assign({}, NUM, { placeholder: f.ph || '' }));
+        else if (f.type === 'num') { c = bind(r, f.key, () => onChange(), Object.assign({}, f.neg ? NUMNEG : NUM, { placeholder: f.ph || '' })); g.appendChild(field(f.label, c, null, f.wide ? 'wide' : null, { stepper: f.stepper, min: f.min, max: f.max, neg: f.neg })); continue; }
         else c = bind(r, f.key, () => onChange(), { type: f.type || 'text', placeholder: f.ph || '' });
-        g.appendChild(h('label', { class: 'field' + (f.wide ? ' wide' : '') + (f.type === 'check' ? ' chk' : '') }, h('span', { class: 'lbl' }, f.label), c));
+        const warn = f.future ? h('span', { class: 'err-msg warn-msg' }) : null;
+        if (warn) { const chk = () => { warn.textContent = c.value && c.value < todayISO() && !(doneKey && r[doneKey]) ? 'This date has passed' : ''; }; c.addEventListener('input', chk); chk(); }
+        g.appendChild(h('label', { class: 'field' + (f.wide ? ' wide' : '') + (f.type === 'check' ? ' chk' : '') }, h('span', { class: 'lbl' }, f.label, glossFor(f.label) ? infoBtn(...glossFor(f.label)) : null), c, warn));
       }
-      body.appendChild(h('div', { class: 'lrow' }, g, h('button', { class: 'icon-btn del', type: 'button', 'aria-label': 'Remove', onclick: () => { const [gone] = rows.splice(i, 1); render(); onChange(); undoable('Removed', () => { rows.splice(i, 0, gone); render(); onChange(); }); } }, '✕')));
+      const del = () => { const [gone] = rows.splice(i, 1); render(); onChange(); undoable('Removed', () => { rows.splice(i, 0, gone); render(); onChange(); }, { item: gone, arr: rows, idx: i }); };
+      const row = h('div', { class: 'lrow' }, g, h('div', { class: 'row-acts' },
+        dup ? h('button', { class: 'icon-btn del', type: 'button', 'aria-label': 'Duplicate', title: 'Same again', onclick: () => { const c2 = clone(r); if ('id' in c2) c2.id = uid(); if ('date' in c2) c2.date = todayISO(); rows.splice(i + 1, 0, c2); render(); onChange(); toast('Duplicated'); } }, ic('copy', 16)) : null,
+        h('button', { class: 'icon-btn del', type: 'button', 'aria-label': 'Remove', onclick: del }, ic('x', 16))));
+      body.appendChild(swipeable(row, { left: del, right: doneKey ? () => { r[doneKey] = !r[doneKey]; render(); onChange(); toast(r[doneKey] ? 'Marked done' : 'Marked not done'); } : null }));
     });
   }
   render();
@@ -221,11 +269,18 @@ function peopleEditor(people, onChange, label = 'People') {
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addP(); } });
   function draw() {
     clear(chips);
-    for (const p of people) chips.appendChild(h('span', { class: 'chip', title: 'Remove', onclick: () => { const i = people.indexOf(p); people.splice(i, 1); draw(); onChange(); undoable(`Removed ${p.name}`, () => { people.splice(i, 0, p); draw(); onChange(); }); } }, p.name, h('span', { class: 'x' }, '✕')));
+    for (const p of people) chips.appendChild(h('span', { class: 'chip', role: 'button', title: 'Edit', onclick: () => personSheet(p) }, p.name, p.pay ? h('span', { class: 'x' }, ic('link', 12)) : null, h('span', { class: 'x' }, ic('pencil', 12))));
     if (!people.length) chips.appendChild(h('span', { class: 'muted small' }, 'No one added yet'));
   }
+  function personSheet(p) {
+    sheet(p.name, close => { const f = { name: p.name, pay: p.pay || '' };
+      return h('div', null, grid(tf('Name', f, 'name', null), tf('Payment link or bank details (optional)', f, 'pay', null, { ph: 'e.g. monzo.me/alex or Sort 12-34-56 Acc 12345678', cls: 'wide' })),
+        note('Shown on settle-up so people can pay this person in one tap. Monzo.me and PayPal.me links open with the amount filled in. Stored on your phone only.'),
+        h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: () => { p.name = f.name.trim() || p.name; p.pay = f.pay.trim(); draw(); onChange(); close(); } }, 'Save'),
+          h('button', { class: 'btn danger', type: 'button', onclick: () => { const i = people.indexOf(p); people.splice(i, 1); draw(); onChange(); close(); undoable(`Removed ${p.name}`, () => { people.splice(i, 0, p); draw(); onChange(); }, { item: p, arr: people, idx: i }); } }, 'Remove'))); });
+  }
   draw();
-  return card(label, chips, h('div', { style: 'display:flex;gap:8px;margin-top:10px' }, inp, h('button', { class: 'btn', type: 'button', onclick: addP }, 'Add')));
+  return card(label, chips, h('div', { style: 'display:flex;gap:8px;margin-top:10px' }, inp, h('button', { class: 'btn', type: 'button', onclick: addP }, 'Add')), note('Tap a name to rename it, add a payment link, or remove it.'));
 }
 
 /** Toggle chips to choose a subset of people. sel: object {id:true} */

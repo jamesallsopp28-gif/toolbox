@@ -1,16 +1,39 @@
 """Build the Toolbox PWA into dist/ and zip it."""
-import json, os, shutil, zipfile, math
+import json, os, re, shutil, zipfile, math
 import cairocffi as cairo
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC, DIST = os.path.join(ROOT, 'src'), os.path.join(ROOT, 'dist')
-VERSION = '2.2.0'
-JS_ORDER = ['core.js', 'vendor.js', 'features.js', 'receipt.js', 'money.js', 'money2.js', 'uni.js', 'study2.js', 'eng.js', 'eng2.js', 'everyday.js', 'life.js', 'home.js', 'app.js']
+VERSION = '3.0.0'
+CORE = ['core.js', 'icons.js', 'features.js', 'ux.js', 'receipt.js', 'money.js', 'money2.js', 'uni.js', 'study_core.js', 'everyday.js', 'life.js', '__STUBS__', 'home.js', 'app.js']
+# Loaded only when one of their tools is opened (faster start)
+LAZY = {'eng': ['eng.js', 'eng2.js'], 'study': ['study2.js'], 'qr': ['vendor.js', 'qr.js']}
 
 shutil.rmtree(DIST, ignore_errors=True)
 os.makedirs(DIST)
 
-js = '\n'.join(open(os.path.join(SRC, f), encoding='utf-8').read() for f in JS_ORDER)
+def read(f): return open(os.path.join(SRC, f), encoding='utf-8').read()
+def tops(code):
+    return set(re.findall(r'^(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)', code, re.M))
+
+src = open(os.path.join(SRC, 'core.js'), encoding='utf-8').read()
+assert f"const APP_VERSION = '{VERSION}'" in src, 'APP_VERSION in core.js must match build VERSION'
+HDR = re.compile(r"tool\(\{\s*id: '([^']+)', name: '((?:[^'\\]|\\.)*)', group: '([^']+)', icon: '([^']*)',\s*desc: '((?:[^'\\]|\\.)*)',")
+stubs, core_names = [], set()
+for f in CORE:
+    if f != '__STUBS__': core_names |= tops(read(f))
+for name, files in LAZY.items():
+    code = '\n'.join(read(f) for f in files)
+    clash = tops(code) & core_names
+    assert not clash, f'{name} bundle redeclares {clash}'
+    found = HDR.findall(code)
+    assert len(found) == code.count('tool({'), f'{name}: could not read every tool header'
+    for i, n, g, ic, d in found:
+        stubs.append(f"tool({{ id: '{i}', name: '{n}', group: '{g}', icon: '{ic}', desc: '{d}', lazy: '{name}' }});")
+    guard = f"if (APP_VERSION !== '{VERSION}') throw new Error('Toolbox has just updated – close it and open it again.');\n"
+    open(os.path.join(DIST, f'{name}.bundle.js'), 'w', encoding='utf-8').write("'use strict';\n" + guard + code)
+STUBS = '/* tools that load on demand */\n' + '\n'.join(stubs)
+js = '\n'.join(STUBS if f == '__STUBS__' else read(f) for f in CORE)
 js = js.replace('</script', '<\\/script')
 html = open(os.path.join(SRC, 'shell.html'), encoding='utf-8').read().replace('/*__JS__*/', js)
 open(os.path.join(DIST, 'index.html'), 'w', encoding='utf-8').write(html)
@@ -73,7 +96,7 @@ manifest = {
 json.dump(manifest, open(os.path.join(DIST, 'manifest.webmanifest'), 'w'), indent=2)
 
 # ---------- service worker ----------
-assets = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './favicon.png']
+assets = ['./', './index.html'] + [f'./{n}.bundle.js' for n in LAZY] + ['./manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './favicon.png']
 sw = f"""// Toolbox service worker – offline support. Shows the cached app instantly, then updates it in the background.
 const CACHE = 'toolbox-v{VERSION}';
 const ASSETS = {json.dumps(assets)};

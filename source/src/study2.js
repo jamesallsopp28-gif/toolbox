@@ -10,7 +10,6 @@ CALC.srs = function (c, rating, today = todayISO()) {
   const d = parseISO(today); d.setDate(d.getDate() + o.ivl); o.due = isoOf(d);
   return o;
 };
-const isDue = c => !c.due || c.due <= todayISO();
 tool({
   id: 'flashcards', name: 'Flashcards', group: 'Uni & study', icon: '🃏',
   desc: 'Revision cards with spaced repetition – you see each card again just before you would forget it.',
@@ -47,7 +46,7 @@ tool({
       const f = { f: '', b: '' }; const bulk = h('textarea', { placeholder: 'Bulk add: one card per line\nQuestion | Answer', style: 'min-height:90px' });
       const list = h('div', { class: 'list-out' });
       const drawList = () => { clear(list); deck.cards.slice().reverse().forEach(c => list.append(h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 't' }, c.f), h('div', { class: 's' }, c.b + (c.due ? ' · due ' + c.due : ' · new'))),
-        h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0', 'aria-label': 'Delete card', onclick: () => { const i = deck.cards.indexOf(c); deck.cards.splice(i, 1); save(); drawList(); undoable('Card deleted', () => { deck.cards.splice(i, 0, c); save(); drawList(); }); } }, '✕')))); };
+        h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0', 'aria-label': 'Delete card', onclick: () => { const i = deck.cards.indexOf(c); deck.cards.splice(i, 1); save(); drawList(); undoable('Card deleted', () => { deck.cards.splice(i, 0, c); save(); drawList(); }, { item: c, arr: deck.cards, idx: i }); } }, ic('x', 16))))); };
       root.append(h('div', { class: 'btn-row', style: 'margin:0 0 12px' }, h('button', { class: 'btn ghost sm', type: 'button', onclick: decksView }, '‹ Decks'),
         h('button', { class: 'btn danger sm', type: 'button', onclick: async () => { if (await ask(`Delete the deck "${deck.name}" and its ${deck.cards.length} cards?`, 'Delete')) { st.decks.splice(st.decks.indexOf(deck), 1); save(); decksView(); } } }, 'Delete deck')),
         card('Add card', grid(tf('Front (question)', f, 'f', null), tf('Back (answer)', f, 'b', null)), h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: () => { if (!f.f.trim()) return; deck.cards.push({ id: uid(), f: f.f.trim(), b: f.b.trim() }); save(); cardsView(); } }, 'Add')),
@@ -60,26 +59,6 @@ tool({
 });
 
 /* ---------- Revision planner ---------- */
-CALC.revisionPlan = function ({ exams, perDay, start, rest = '' }) {
-  const ex = exams.map(e => ({ name: e.name || 'Exam', date: parseISO(e.date), topics: String(e.topics || '').split('\n').map(t => t.trim()).filter(Boolean) })).filter(e => e.date);
-  if (!ex.length) return [];
-  ex.forEach(e => { e.queue = e.topics.map(t => ({ t, p: 'Learn' })).concat(e.topics.map(t => ({ t, p: 'Review' }))); e.i = 0; });
-  const d0 = parseISO(start) || startOfDay(new Date()); const last = new Date(Math.max(...ex.map(e => e.date))); const days = [];
-  const slots = Math.max(1, Math.round(num(perDay)));
-  for (let d = new Date(d0); d < last; d.setDate(d.getDate() + 1)) {
-    const wd = d.toLocaleDateString('en-GB', { weekday: 'short' });
-    if (rest && wd === rest) continue;
-    const live = ex.filter(e => e.date > d); if (!live.length) continue;
-    const sessions = [];
-    for (let s = 0; s < slots; s++) {
-      const pick = live.slice().sort((a, b) => ((b.queue.length - b.i) / Math.max(1, daysBetween(d, b.date))) - ((a.queue.length - a.i) / Math.max(1, daysBetween(d, a.date))) || a.date - b.date)[0];
-      const item = pick.i < pick.queue.length ? pick.queue[pick.i++] : { t: 'Past paper practice', p: 'Practise' };
-      sessions.push({ exam: pick.name, topic: item.t, pass: item.p });
-    }
-    days.push({ date: isoOf(d), sessions });
-  }
-  return days;
-};
 tool({
   id: 'revision', name: 'Revision planner', group: 'Uni & study', icon: '🗓️',
   desc: 'Spreads every topic across the days before each exam – learn, then review, then past papers.',
@@ -102,28 +81,13 @@ tool({
     root.append(card('Exams', listEditor({ rows: st.exams, onChange: changed, addLabel: 'Add exam', make: () => ({ name: '', date: '', topics: '' }),
       fields: [{ key: 'name', label: 'Exam', ph: 'e.g. Thermofluids' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'topics', label: 'Topics (comma or new line)', type: 'text', wide: true, ph: 'e.g. Pipe flow, Heat exchangers, Cycles' }] }),
       note('Tip: separate topics with commas.')),
-      card('Schedule', h('div', { class: 'grid g3' }, nf('Sessions per day', st, 'perDay', changed), tf('Start', st, 'start', changed, { type: 'date' }), sf('Day off', st, 'rest', [['', 'None'], 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], changed))), res);
+      card('Schedule', h('div', { class: 'grid g3' }, nf('Sessions per day', st, 'perDay', changed, { stepper: true, min: 1, max: 12 }), tf('Start', st, 'start', changed, { type: 'date' }), sf('Day off', st, 'rest', [['', 'None'], 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], changed))), res);
     update();
   }
 });
 // allow comma-separated topics too
-const _rp = CALC.revisionPlan; CALC.revisionPlan = o => _rp({ ...o, exams: (o.exams || []).map(e => ({ ...e, topics: String(e.topics || '').replace(/,/g, '\n') })) });
 
 /* ---------- Timetable ---------- */
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const wdIndex = d => (d.getDay() + 6) % 7;
-CALC.nextClass = function (classes, now = new Date()) {
-  const mins = now.getHours() * 60 + now.getMinutes(); const today = wdIndex(now);
-  const toMin = t => { const [a, b] = String(t || '0:0').split(':').map(Number); return a * 60 + (b || 0); };
-  let best = null;
-  for (const c of classes) {
-    const wd = WEEKDAYS.indexOf(c.day); if (wd < 0 || !c.start) continue;
-    let delta = (wd - today + 7) % 7; if (delta === 0 && toMin(c.end || c.start) <= mins) delta = 7;
-    const score = delta * 1440 + toMin(c.start);
-    if (!best || score < best.score) best = { ...c, delta, score, now: delta === 0 && toMin(c.start) <= mins && mins < toMin(c.end) };
-  }
-  return best;
-};
 tool({
   id: 'timetable', name: 'Timetable', group: 'Uni & study', icon: '🏫',
   desc: 'Your weekly lectures, labs and shifts – with what is on now and next.',
@@ -220,7 +184,7 @@ tool({
       clear(listBox); if (!st.refs.length) return;
       const items = st.refs.map((r, i) => ({ r, i, html: CALC.reference(r, st.style) })).sort((a, b) => stripTags(a.html).localeCompare(stripTags(b.html)));
       listBox.append(card(`Reference list (${items.length})`, h('div', { class: 'list-out' }, items.map(({ r, i, html }) => h('div', { class: 'item', style: 'align-items:flex-start' }, h('div', { class: 'grow ref', html }),
-        h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0', 'aria-label': 'Remove', onclick: () => { const [gone] = st.refs.splice(i, 1); save(); drawList(); undoable('Removed', () => { st.refs.splice(i, 0, gone); save(); drawList(); }); } }, '✕')))),
+        h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0', 'aria-label': 'Remove', onclick: () => { const [gone] = st.refs.splice(i, 1); save(); drawList(); undoable('Removed', () => { st.refs.splice(i, 0, gone); save(); drawList(); }, { item: gone, arr: st.refs, idx: i }); } }, ic('x', 16))))),
         h('div', { class: 'btn-row' }, h('button', { class: 'btn soft sm', type: 'button', onclick: () => copyRich(items.map(x => `<p>${x.html}</p>`).join('')) }, 'Copy whole list'))));
     }
     root.append(card(null, sf('Style', st, 'style', [['apa', 'APA 7th (BU default since 2025)'], ['harvard', 'BU Harvard']], () => { save(); drawPreview(); drawList(); }),
@@ -258,7 +222,7 @@ tool({
         st.fluid === 'custom' ? nf('Density ρ (kg/m³)', st, 'rho', changed) : null, st.fluid === 'custom' ? nf('Viscosity μ (Pa·s)', st, 'mu', changed) : null,
         nf('Bore D (mm)', st, 'D', changed), nf('Flow Q (L/min)', st, 'Q', changed), nf('Length L (m)', st, 'L', changed), sf('Roughness ε', st, 'eps', Object.entries(ROUGH).map(([k, v]) => [k, v]), changed))));
       else if (st.tab === 'gas') body.append(card('Ideal gas: pV = mRT', h('p', { class: 'small muted' }, 'Leave exactly one of p, V, m, T blank to solve for it.'), grid(sf('Gas (R, J/kg·K)', st, 'gas', [['287', 'Air 287'], ['296.8', 'Nitrogen 296.8'], ['259.8', 'Oxygen 259.8'], ['188.9', 'CO₂ 188.9'], ['461.5', 'Steam 461.5'], ['2077', 'Helium 2077'], ['4124', 'Hydrogen 4124']], changed),
-        nf('Pressure p (kPa abs)', st, 'p', changed), nf('Volume V (m³)', st, 'V', changed), nf('Mass m (kg)', st, 'm', changed), nf('Temperature T', st, 'T', changed), sf('T unit', st, 'Tunit', [['C', '°C'], ['K', 'K']], changed))));
+        nf('Pressure p (kPa abs)', st, 'p', changed), nf('Volume V (m³)', st, 'V', changed), nf('Mass m (kg)', st, 'm', changed), nf('Temperature T', st, 'T', changed, { neg: true }), sf('T unit', st, 'Tunit', [['C', '°C'], ['K', 'K']], changed))));
       else body.append(card('Heat', grid(nf('Mass m (kg) or flow (kg/s)', st, 'hm', changed), sf('Specific heat cp (J/kg·K)', st, 'cp', [['4186', 'Water 4186'], ['1005', 'Air 1005'], ['2000', 'Oil ≈2000'], ['490', 'Steel 490'], ['900', 'Aluminium 900'], ['385', 'Copper 385']], changed), nf('Temperature change ΔT (K)', st, 'dT', changed),
         sf('Conductivity k (W/m·K)', st, 'k', [['50', 'Carbon steel 50'], ['16', 'Stainless 16'], ['205', 'Aluminium 205'], ['400', 'Copper 400'], ['0.8', 'Brick 0.8'], ['0.04', 'Insulation 0.04']], changed), nf('Area A (m²)', st, 'A', changed), nf('Wall thickness L (m)', st, 'Lw', changed), nf('Convection h (W/m²·K)', st, 'hconv', changed, { hint: 'Free air 5–25, forced air 25–250, water 500–10,000' }))));
       body.append(res); calc();

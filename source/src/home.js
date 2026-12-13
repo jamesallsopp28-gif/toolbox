@@ -1,6 +1,8 @@
 /* ================= Home: greeting, summary dashboard, tool overview ================= */
 const HOME_WIDGETS = [['upcoming', 'Coming up'], ['money', 'Money'], ['study', 'Study'], ['habits', 'Habits'], ['notes', 'Notes & lists']];
-function tileFor(t) { return h('a', { class: 'tile', href: '#/' + t.id }, h('span', { class: 'ic' }, t.icon), h('span', { class: 'n' }, t.name), h('span', { class: 'd' }, t.desc)); }
+function tileFor(t, big) { return big ? h('a', { class: 'tile', href: '#/' + t.id }, toolIcon(t, 20), h('span', { class: 'tx' }, h('span', { class: 'n' }, t.name), h('span', { class: 'd' }, t.desc)), ic('chevron-right', 18))
+  : h('a', { class: 'tile', href: '#/' + t.id }, toolIcon(t, 18), h('span', { class: 'n' }, t.name)); }
+const EMO = { '⏳': 'hourglass', '🎂': 'cake', '💞': 'calendar-days', '📅': 'calendar-days', '🧾': 'receipt-pound-sterling', '🔁': 'repeat', '🚙': 'car-front', '🛡️': 'shield-check', '🐷': 'piggy-bank', '💸': 'hand-coins', '☑︎': 'list-checks', '🗒': 'sticky-note' };
 function findMe(people, prefs) {
   const want = [String(prefs.name || '').trim().toLowerCase(), 'me'].filter(Boolean);
   return people.find(p => want.includes(String(p.name).trim().toLowerCase()));
@@ -10,8 +12,8 @@ function findMe(people, prefs) {
 function homeSummary(prefs) {
   const hide = prefs.hide || {}; const keys = new Set(Store.keys()); const now = new Date(); const cards = [];
   const safe = fn => { try { fn(); } catch (e) { console.error('home widget', e); } };
-  const row = (id, icon, title, sub, right, onclick) => h('a', { class: 'item', href: '#/' + id, onclick },
-    h('div', { class: 'item-ic' }, icon), h('div', { class: 'grow' }, h('div', { class: 't' }, title), sub ? h('div', { class: 's' }, sub) : null), right);
+  const row = (id, icon, title, sub, right, onclick) => { const t = TOOLS.find(x => x.id === id); return h('a', { class: 'item', href: '#/' + id, onclick },
+    h('span', { class: 'tico ' + (t ? GROUP_META[t.group].hue : 'g-act') }, ic(EMO[icon] || TOOL_ICON[id] || 'circle-dot', 17)), h('div', { class: 'grow' }, h('div', { class: 't' }, title), sub ? h('div', { class: 's' }, sub) : null), right); };
   const tile = (k, v, id, hero) => h('a', { class: 'stat' + (hero ? ' hero' : ''), href: '#/' + id }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v));
   const mo = v => [v, h('small', { class: 'u' }, '/mo')];
   const when = d => d < 0 ? pill(plural(-d, 'day') + ' overdue', 'bad') : d === 0 ? pill('Today', 'warn') : d === 1 ? pill('Tomorrow', 'warn') : h('span', { class: 'small muted', style: 'white-space:nowrap' }, 'in ' + plural(d, 'day'));
@@ -61,7 +63,7 @@ function homeSummary(prefs) {
     if (sv && num(sv.target) > 0) {
       const prog = num(sv.current) / num(sv.target);
       rows.push(h('a', { class: 'item', href: '#/savings', style: 'display:block' },
-        h('div', { style: 'display:flex;justify-content:space-between;gap:8px' }, h('span', { class: 't' }, '🐷 ' + (sv.goal || 'Savings goal')), h('span', { class: 'small muted num' }, gbp0(num(sv.current)) + ' of ' + gbp0(num(sv.target)))), bar(prog)));
+        h('div', { style: 'display:flex;justify-content:space-between;gap:8px' }, h('span', { class: 't' }, sv.goal || 'Savings goal'), h('span', { class: 'small muted num' }, gbp0(num(sv.current)) + ' of ' + gbp0(num(sv.target)))), bar(prog)));
     }
     const sp = keys.has('split') ? Store.get('split', null) : null;
     if (sp && (sp.expenses || []).some(e => num(e.amount))) {
@@ -123,30 +125,23 @@ function renderHome(main) {
   const now = new Date(), hr = now.getHours();
   const greet = (hr < 5 ? 'Good evening' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (prefs.name ? ', ' + prefs.name : '');
   main.append(h('div', { class: 'hello' }, h('h2', null, greet), h('p', { class: 'muted' }, new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now))));
-
-  if (backupDue()) main.append(h('div', { class: 'card nudge' }, h('h3', null, '💾 Time for a backup'), h('p', { class: 'small' }, Meta.get().lastBackup ? 'It has been over a month since your last backup.' : 'Your data only lives on this phone so far.'),
+  const rest = h('div');
+  main.append(searchBox(rest), rest);
+  if (backupDue()) rest.append(h('div', { class: 'card nudge' }, h('h3', null, h('span', { style: 'display:flex;gap:8px;align-items:center' }, ic('cloud', 18), 'Time for a backup')), h('p', { class: 'small' }, Meta.get().lastBackup ? 'It has been over a month since your last backup.' : 'Your data only lives on this phone so far.'),
     h('div', { class: 'btn-row' }, h('button', { class: 'btn sm', type: 'button', onclick: async () => { await saveBackup(); route(); } }, 'Back up now'), h('a', { class: 'btn ghost sm', href: '#/settings' }, 'Set up auto-sync'),
       h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { const m = Meta.get(); m.snooze = Date.now() + 7 * DAY; Meta.set(m); route(); } }, 'Later'))));
-  const fv = favs().map(id => TOOLS.find(t => t.id === id));
-  if (fv.length) main.append(h('div', { class: 'fav-row' }, fv.map(t => h('a', { class: 'fav', href: '#/' + t.id }, h('span', { class: 'ic' }, t.icon), h('span', null, t.name)))));
-  main.append(h('button', { class: 'fab', type: 'button', 'aria-label': 'Quick add', onclick: quickAdd }, '+'));
+  const hid = hiddenTools(); const fv = favs().filter(id => !hid[id]).map(id => TOOLS.find(t => t.id === id));
+  if (fv.length) rest.append(h('div', { class: 'fav-row' }, fv.map(t => h('a', { class: 'fav', href: '#/' + t.id }, toolIcon(t, 15), h('span', null, t.name)))));
+  main.append(h('button', { class: 'fab', type: 'button', 'aria-label': 'Quick add', onclick: () => quickAdd() }, ic('plus', 28)));
+  const used = byUse(visibleTools()).filter(t => usageScore(t.id) > 0 && !fv.includes(t)).slice(0, 6);
+  if (used.length) rest.append(h('div', { class: 'home-group' }, 'Your most used'), h('div', { class: 'tiles compact' }, used.map(t => tileFor(t))));
   const cards = homeSummary(prefs);
-  if (cards.length) main.append(h('div', { class: 'dash' }, cards));
+  if (cards.length) rest.append(h('div', { class: 'dash' }, cards));
   else if (Object.keys(prefs.hide || {}).filter(k => prefs.hide[k]).length < HOME_WIDGETS.length) {
-    const starts = ['bills', 'deadlines', 'dates', 'pay', 'savings', 'notes'].map(id => TOOLS.find(t => t.id === id)).filter(Boolean);
-    main.append(card('Your summary', h('p', { class: 'small' }, 'This page fills in as you use the tools – bills due, deadlines, birthdays, money left each month, savings progress and open checklists. Good places to start:'),
-      h('div', { class: 'chips' }, starts.map(t => h('a', { class: 'chip', href: '#/' + t.id, style: 'text-decoration:none;color:inherit' }, t.icon + ' ' + t.name)))));
+    const starts = ['bills', 'deadlines', 'dates', 'pay', 'savings', 'notes'].map(id => TOOLS.find(t => t.id === id)).filter(t => t && !hid[t.id]);
+    rest.append(card('Your summary', h('p', { class: 'small' }, 'This page fills in as you use the tools – bills due, deadlines, birthdays, money left each month, savings progress and open checklists. Most tools have “Try with example data” so you can see how they work. Good places to start:'),
+      h('div', { class: 'chips' }, starts.map(t => h('a', { class: 'chip', href: '#/' + t.id, style: 'text-decoration:none;color:inherit' }, toolIcon(t, 14), t.name)))));
   }
-
-  const box = h('div');
-  const search = h('input', { type: 'search', placeholder: `Search ${TOOLS.length} tools`, class: 'home-search' });
-  const draw = () => {
-    clear(box); const q = search.value.trim().toLowerCase();
-    if (q) { const ts = TOOLS.filter(t => (t.name + ' ' + t.desc + ' ' + t.group).toLowerCase().includes(q)); box.append(ts.length ? h('div', { class: 'tiles' }, ts.map(tileFor)) : h('p', { class: 'muted' }, 'No tools match.')); return; }
-    const recent = Store.get('_recent', []).map(id => TOOLS.find(t => t.id === id)).filter(Boolean).slice(0, 4);
-    if (recent.length) box.append(h('div', { class: 'home-group' }, 'Recent'), h('div', { class: 'tiles compact' }, recent.map(tileFor)));
-    for (const g of GROUPS) box.append(h('div', { class: 'home-group' }, g), h('div', { class: 'tiles compact' }, TOOLS.filter(t => t.group === g).map(tileFor)));
-  };
-  search.addEventListener('input', draw);
-  main.append(h('h2', { class: 'section-title' }, 'All tools'), search, box); draw();
+  rest.append(h('h2', { class: 'section-title' }, 'All tools'));
+  for (const g of GROUPS) { const ts = byUse(visibleTools(g)); if (ts.length) rest.append(h('a', { class: 'home-group link', href: '#/g/' + GROUP_META[g].slug }, g, ic('chevron-right', 14)), h('div', { class: 'tiles compact' }, ts.map(t => tileFor(t)))); }
 }

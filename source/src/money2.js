@@ -71,6 +71,7 @@ tool({
   id: 'spending', name: 'Spending tracker', group: 'Money', icon: '💳',
   desc: 'Log spending in seconds, set budgets per category, import bank statements (CSV) and see monthly charts.',
   render(root) {
+    autoBills();
     const [st, save] = persisted('spending', { cats: clone(SPEND_CATS), entries: [], rules: SPEND_RULES, tab: 'month', month: monthKey(new Date()), pos: false });
     if (!st.month) st.month = monthKey(new Date());
     const body = h('div'); const changed = () => { save(); };
@@ -82,8 +83,11 @@ tool({
       const nav = h('div', { class: 'month-nav' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Previous month', onclick: () => { st.month = shiftMonth(k, -1); save(); draw(); } }, '‹'),
         h('b', null, MFMT.format(new Date(+k.slice(0, 4), +k.slice(5) - 1, 1))), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Next month', onclick: () => { st.month = shiftMonth(k, 1); save(); draw(); } }, '›'));
       const a = { amount: '', cat: catNames()[0], note: '', date: k === monthKey(new Date()) ? todayISO() : k + '-01' };
-      const addForm = card('Add spending', h('div', { class: 'grid g3' }, nf('Amount £', a, 'amount', null, { ph: '0.00' }), sf('Category', a, 'cat', catNames(), null), tf('Note', a, 'note', null), tf('Date', a, 'date', null, { type: 'date' })),
-        h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: () => { if (!(num(a.amount) > 0)) return toast('Enter an amount'); st.entries.push({ id: uid(), date: a.date || todayISO(), amount: a.amount, cat: a.cat, note: a.note }); save(); draw(); toast('Added'); } }, 'Add')));
+      const again = st.entries.slice().reverse().filter((e, i, arr) => !e.auto && arr.findIndex(x => !x.auto && (x.note || x.cat) + '|' + x.amount === (e.note || e.cat) + '|' + e.amount) === i).slice(0, 4);
+      const addForm = card('Add spending', grid(nf('Amount £', a, 'amount', null, { ph: '0.00' }), sf('Category', a, 'cat', catNames(), null), tf('Shop / note', a, 'note', null), tf('Date', a, 'date', null, { type: 'date' })),
+        h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: () => { if (!(num(a.amount) > 0)) return toast('Enter an amount above £0'); st.entries.push({ id: uid(), date: a.date || todayISO(), amount: a.amount, cat: a.cat, note: a.note }); save(); draw(); toast('Added'); } }, 'Add'),
+          h('button', { class: 'btn ghost', type: 'button', onclick: () => { Store.set('spending', st); quickAdd('spend'); } }, ic('clipboard-paste', 16), 'Type or paste it')),
+        again.length ? h('div', { style: 'margin-top:10px' }, h('div', { class: 'small muted', style: 'font-weight:550;margin-bottom:6px' }, 'Same again (today)'), h('div', { class: 'chips' }, again.map(e => h('span', { class: 'chip', role: 'button', onclick: () => { st.entries.push({ id: uid(), date: todayISO(), amount: e.amount, cat: e.cat, note: e.note }); st.month = monthKey(new Date()); save(); draw(); toast(`Added ${gbp(num(e.amount))} ${e.note || e.cat}`); } }, `${gbp(num(e.amount))} ${e.note || e.cat}`)))) : null);
       const months = Array.from({ length: 12 }, (_, i) => shiftMonth(k, i - 11));
       const mv = months.map(m => CALC.monthSpend(st.entries, m)); const used = mv.filter(v => v > 0); const avg = used.length ? used.reduce((a, b) => a + b, 0) / used.length : 0;
       const chart = barChart(months.map((m, i) => ({ label: monthLabel(m)[0], value: mv[i], dim: m !== k })), { line: budget || undefined });
@@ -93,8 +97,10 @@ tool({
       if (!list.length) listEl.append(h('p', { class: 'muted small' }, 'Nothing logged this month.'));
       list.forEach(e => {
         const opts = catNames(); if (e.cat && !opts.includes(e.cat)) opts.push(e.cat); const s = sel(e, 'cat', opts, () => { save(); draw(); }); s.className = 'mini-sel';
-        listEl.append(h('div', { class: 'item', style: 'padding:8px 10px' }, h('div', { class: 'grow' }, h('div', { class: 't' }, e.note || e.cat), h('div', { class: 's' }, DFMT_S.format(parseISO(e.date) || new Date()), ' · ', s)), h('div', { class: 'r' }, gbp(num(e.amount))),
-          h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0', 'aria-label': 'Delete', onclick: () => { const i = st.entries.indexOf(e); st.entries.splice(i, 1); save(); draw(); undoable('Deleted', () => { st.entries.splice(i, 0, e); save(); draw(); }); } }, '✕')));
+        const del = () => { const i = st.entries.indexOf(e); if (i < 0) return; st.entries.splice(i, 1); save(); draw(); undoable('Deleted', () => { st.entries.splice(i, 0, e); save(); draw(); }, { item: e, arr: st.entries, idx: i }); };
+        listEl.append(swipeable(h('div', { class: 'item', style: 'padding:8px 10px' }, h('div', { class: 'grow' }, h('div', { class: 't' }, e.note || e.cat, e.auto ? h('span', { class: 'pill', style: 'margin-left:6px;font-size:11px' }, e.auto === 'bill' ? 'bill' : 'receipt') : null), h('div', { class: 's' }, DFMT_S.format(parseISO(e.date) || new Date()), ' · ', s)), h('div', { class: 'r' }, gbp(num(e.amount))),
+          h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0', 'aria-label': 'Same again today', title: 'Same again today', onclick: () => { st.entries.push({ id: uid(), date: todayISO(), amount: e.amount, cat: e.cat, note: e.note }); st.month = monthKey(new Date()); save(); draw(); toast('Added again for today'); } }, ic('copy', 16)),
+          h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0', 'aria-label': 'Delete', onclick: del }, ic('x', 16))), { left: del }));
       });
       return [nav, card(null, stats(stat('Spent', gbp(spent), 'hero'), budget ? stat('Budget', gbp(budget)) : null, budget ? stat('Left', h('span', { class: budget - spent < 0 ? 'bad' : 'good' }, gbp(budget - spent))) : null), h('div', { style: 'margin-top:12px' }, chart),
         note(`Last 12 months${used.length ? ` · average ${gbp0(avg)} a month` : ''}${budget ? ' · dashed line = budget' : ''}.`)), addForm, catRows.length ? card('By category', h('div', { class: 'list-out' }, catRows)) : null, card(`Transactions (${list.length})`, listEl)];
@@ -121,7 +127,9 @@ tool({
     function setupView() {
       const rules = h('textarea', { style: 'min-height:160px;font-size:14px' }); rules.value = st.rules;
       rules.addEventListener('input', () => { st.rules = rules.value; save(); });
-      return [card('Categories & monthly budgets', listEditor({ rows: st.cats, onChange: changed, addLabel: 'Add category', make: () => ({ name: '', budget: '' }), fields: [{ key: 'name', label: 'Category' }, { key: 'budget', label: 'Budget £/month', type: 'num', ph: 'none' }] })),
+      st.autoBillsOn = st.autoBills !== false;
+      const auto = h('div', null, cf('Add monthly bills automatically on their due day', st, 'autoBillsOn', () => { st.autoBills = !!st.autoBillsOn; if (st.autoBills && !st.billsFrom) st.billsFrom = todayISO(); save(); }));
+      return [card('Bills', auto, note('Uses the monthly bills in Bills & costs. Each one is logged once, on its due day, from the day you first opened this – nothing is back-filled.')), card('Categories & monthly budgets', listEditor({ rows: st.cats, onChange: changed, addLabel: 'Add category', make: () => ({ name: '', budget: '' }), fields: [{ key: 'name', label: 'Category' }, { key: 'budget', label: 'Budget £/month', type: 'num', ph: 'none' }] })),
         card('Auto-categorise rules', h('p', { class: 'small muted' }, 'One line per category: keywords separated by commas, then = Category. Used for imports.'), rules,
           h('div', { class: 'btn-row' }, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { let n = 0; st.entries.forEach(e => { if (e.note) { const c = CALC.categorise(e.note, st.rules); if (c !== 'Other' && c !== e.cat) { e.cat = c; n++; } } }); save(); toast(`Re-sorted ${n}`); } }, 'Re-apply rules to all'),
             h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { rules.value = st.rules = SPEND_RULES; save(); } }, 'Reset rules')))];
@@ -191,7 +199,7 @@ tool({
       res.appendChild(card('Your plan', stats(stat('Debt-free', when(r.months), 'hero'), stat('Time', `${Math.floor(r.months / 12)}y ${r.months % 12}m`), stat('Interest paid', gbp0(r.interest)), stat('Paying each month', gbp0(r.budget)),
         base && !base.never && num(st.extra) > 0 ? stat('Saved vs minimums only', h('span', { class: 'good' }, gbp0(base.interest - r.interest) + ' · ' + plural(base.months - r.months, 'month'))) : null),
         h('div', { style: 'margin-top:12px' }, lineChart(r.series.filter((_, i) => i % Math.max(1, Math.ceil(r.series.length / 60)) === 0), { labelEvery: 10, xLabel: i => '' })),
-        h('div', { style: 'margin-top:8px' }, table(['Debt', 'Cleared', 'Interest'], r.debts.slice().sort((x, y) => x.paidOff - y.paidOff).map(d => [d.name, when(d.paidOff), gbp0(d.interest)]))),
+        fold('Each debt', table(['Debt', 'Cleared', 'Interest'], r.debts.slice().sort((x, y) => x.paidOff - y.paidOff).map(d => [d.name, when(d.paidOff), gbp0(d.interest)]))),
         note(`Avalanche (highest APR first): ${gbp0(a.interest)} interest, ${a.months} months. Snowball (smallest balance first): ${gbp0(s.interest)} interest, ${s.months} months. Avalanche always costs least; snowball gives quicker wins.`)));
     }
     root.append(card('Debts', listEditor({ rows: st.debts, onChange: changed, addLabel: 'Add debt', make: () => ({ name: '', balance: '', apr: '', min: '' }),
@@ -224,7 +232,7 @@ tool({
         num(st.monthly) * 12 > 20000 ? note(h('span', { class: 'warn' }, 'That is more than the £20,000 a year ISA allowance (2026/27).')) : note('ISA allowance: £20,000 per tax year (2026/27). Growth is not guaranteed – investments can fall as well as rise.')));
     }
     root.append(card('Inputs', grid(nf('Starting amount (£)', st, 'initial', changed), nf('Monthly contribution (£)', st, 'monthly', changed), nf('Growth rate (% a year)', st, 'rate', changed, { hint: 'Cash ISA ≈ its AER; shares long-run often 5–7% before inflation' }),
-      nf('Years', st, 'years', changed), nf('Raise contributions each year (%)', st, 'step', changed), nf('Fees (% a year)', st, 'fees', changed), nf('Inflation (% a year)', st, 'inflation', changed))), res);
+      nf('Years', st, 'years', changed, { stepper: true, min: 1 })), more(nf('Raise contributions each year (%)', st, 'step', changed), nf('Fees (% a year)', st, 'fees', changed), nf('Inflation (% a year)', st, 'inflation', changed))), res);
     update();
   }
 });
@@ -250,7 +258,7 @@ tool({
         note('Contributions are on your whole salary. Many schemes only use "qualifying earnings", so check your payslip. The State Pension comes on top. This is an illustration, not advice.')));
     }
     root.append(card('You', grid(nf('Age now', st, 'age', changed), nf('Retirement age', st, 'retire', changed), nf('Current pot (£)', st, 'pot', changed), nf('Salary (£)', st, 'salary', changed),
-      nf('Your contribution (%)', st, 'emp', changed), nf('Employer contribution (%)', st, 'er', changed), nf('Pay rise each year (%)', st, 'payRise', changed), nf('Investment growth (% a year)', st, 'growth', changed), nf('Inflation (%)', st, 'inflation', changed))), res);
+      nf('Your contribution (%)', st, 'emp', changed, { max: 100 }), nf('Employer contribution (%)', st, 'er', changed, { max: 100 })), more(nf('Pay rise each year (%)', st, 'payRise', changed), nf('Investment growth (% a year)', st, 'growth', changed), nf('Inflation (%)', st, 'inflation', changed))), res);
     update();
   }
 });
@@ -285,10 +293,10 @@ tool({
       res.appendChild(card(`Tax year ${tyName(ty)}`, stats(...items), note('2026/27 approved rates: cars and vans 55p a mile for the first 10,000 business miles, then 25p; motorbikes 24p; bicycles 20p. Commuting to your normal workplace does not count.'), shareRow(text, 'Mileage claim')));
     }
     const years = Array.from({ length: 4 }, (_, i) => taxYearOf(new Date()) - i).map(y => [String(y), tyName(y)]);
-    root.append(card('Settings', grid(sf('Tax year', st, 'ty', years, changed), nf('Employer pays (p per mile, optional)', st, 'paidRate', changed))),
-      card('Trips', listEditor({ rows: st.trips, onChange: changed, addLabel: 'Add trip', empty: 'Add each business journey.', make: () => ({ date: todayISO(), desc: '', miles: '', vehicle: 'car', ret: false }),
+    root.append(card('Tax year', grid(sf('Tax year', st, 'ty', years, changed)), more(nf('Employer pays (p per mile, optional)', st, 'paidRate', changed))),
+      card('Trips', listEditor({ rows: st.trips, onChange: changed, dup: true, addLabel: 'Add trip', empty: 'Add each business journey.', make: () => ({ date: todayISO(), desc: '', miles: '', vehicle: 'car', ret: false }),
         fields: [{ key: 'date', label: 'Date', type: 'date' }, { key: 'desc', label: 'Where / why', ph: 'e.g. Supplier visit' }, { key: 'miles', label: 'Miles', type: 'num' }, { key: 'vehicle', label: 'Vehicle', type: 'select', options: Object.entries(MILE_RATES).map(([k, v]) => [k, v[0]]) }, { key: 'ret', label: 'Return', type: 'check' }] })),
-      card('Other expenses', listEditor({ rows: st.costs, onChange: changed, addLabel: 'Add expense', make: () => ({ date: todayISO(), desc: '', amount: '' }), fields: [{ key: 'date', label: 'Date', type: 'date' }, { key: 'desc', label: 'What', ph: 'Parking, train, hotel…' }, { key: 'amount', label: '£', type: 'num' }] })), res);
+      card('Other expenses', listEditor({ rows: st.costs, onChange: changed, dup: true, addLabel: 'Add expense', make: () => ({ date: todayISO(), desc: '', amount: '' }), fields: [{ key: 'date', label: 'Date', type: 'date' }, { key: 'desc', label: 'What', ph: 'Parking, train, hotel…' }, { key: 'amount', label: '£', type: 'num' }] })), res);
     update();
   }
 });
@@ -300,7 +308,7 @@ tool({
   render(root) {
     const [st, save] = persisted('hourly', { mode: 'hourly', value: '15', hours: '37.5', weeks: '52' });
     const res = out(), form = h('div'); const changed = () => { save(); update(); };
-    function drawForm() { clear(form).append(seg([['hourly', 'From hourly'], ['annual', 'From salary']], st.mode, v => { st.mode = v; drawForm(); changed(); }), grid(nf(st.mode === 'hourly' ? 'Hourly rate (£)' : 'Annual salary (£)', st, 'value', changed), nf('Hours per week', st, 'hours', changed), nf('Paid weeks per year', st, 'weeks', changed))); }
+    function drawForm() { clear(form).append(seg([['hourly', 'From hourly'], ['annual', 'From salary']], st.mode, v => { st.mode = v; drawForm(); changed(); }), grid(nf(st.mode === 'hourly' ? 'Hourly rate (£)' : 'Annual salary (£)', st, 'value', changed), nf('Hours per week', st, 'hours', changed)), more(nf('Paid weeks per year', st, 'weeks', changed, { max: 53 }))); }
     function update() {
       clear(res); const hw = num(st.hours), wk = num(st.weeks); if (!hw || !wk) return;
       const annual = st.mode === 'hourly' ? num(st.value) * hw * wk : num(st.value); const hr = annual / (hw * wk);
@@ -331,7 +339,7 @@ tool({
       res.appendChild(card('Each person pays', h('div', { class: 'list-out' }, r.map(x => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 't' }, x.who || 'Room'), h('div', { class: 's' }, `Rent ${gbp(x.rent)} + bills ${gbp(x.bills)} · ${fmt(num(x.size))} m²`)), h('div', { class: 'r' }, gbp(x.total))))),
         note(`${fmt(num(st.sharedPct))}% of the rent pays for shared space (kitchen, lounge, bathroom) and is split equally; the rest is split by room size, boosted by each room’s extra %.`), shareRow(text, 'Rent split')));
     }
-    root.append(card('House', grid(nf('Total rent per month (£)', st, 'rent', changed), nf('Shared bills per month (£)', st, 'bills', changed), nf('Shared-space share of rent (%)', st, 'sharedPct', changed))),
+    root.append(card('House', grid(nf('Total rent per month (£)', st, 'rent', changed), nf('Shared bills per month (£)', st, 'bills', changed)), more(nf('Shared-space share of rent (%)', st, 'sharedPct', changed, { max: 100 }))),
       card('Rooms', listEditor({ rows: st.rooms, onChange: changed, addLabel: 'Add room', make: () => ({ who: '', size: '', extra: '0' }), fields: [{ key: 'who', label: 'Person / room' }, { key: 'size', label: 'Size m²', type: 'num' }, { key: 'extra', label: 'Extra % (ensuite etc.)', type: 'num' }] })), res);
     update();
   }
@@ -363,10 +371,10 @@ tool({
       body.append(card(`Items (${list.length})`, h('div', { class: 'list-out' }, list.map(i => {
         const e = expiry(i); const d = e ? daysBetween(now, e) : null;
         const tag = d == null ? null : d < 0 ? pill('Expired', 'bad') : d <= 60 ? pill(plural(d, 'day') + ' left', 'warn') : pill('Until ' + DFMT_S.format(e) + ' ' + e.getFullYear(), 'good');
-        return h('div', { class: 'item' }, i.photo ? h('img', { src: i.photo, alt: '', class: 'thumb', onclick: () => sheet(i.name, () => h('img', { src: i.photo, alt: 'Receipt', style: 'width:100%;border-radius:12px' })) }) : h('div', { class: 'item-ic' }, '🧾'),
+        return h('div', { class: 'item' }, i.photo ? h('img', { src: i.photo, alt: '', class: 'thumb', onclick: () => sheet(i.name, () => h('img', { src: i.photo, alt: 'Receipt', style: 'width:100%;border-radius:12px' })) }) : h('div', { class: 'item-ic' }, ic('receipt', 18)),
           h('div', { class: 'grow' }, h('div', { class: 't' }, i.name), h('div', { class: 's' }, [i.shop, has(i.price) ? gbp(num(i.price)) : '', i.date ? 'bought ' + DFMT_S.format(parseISO(i.date)) : ''].filter(Boolean).join(' · ')), tag),
           e && d >= 0 ? calBtn(() => ({ title: `Warranty ends: ${i.name}`, date: addMonths(e, 0), notes: `Bought ${i.date}${i.shop ? ' from ' + i.shop : ''}`, remindDays: 14 })) : null,
-          h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0', 'aria-label': 'Delete', onclick: () => { const k = st.items.indexOf(i); st.items.splice(k, 1); save(); draw(); undoable('Deleted', () => { st.items.splice(k, 0, i); save(); draw(); }); } }, '✕'));
+          h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0', 'aria-label': 'Delete', onclick: () => { const k = st.items.indexOf(i); st.items.splice(k, 1); save(); draw(); undoable('Deleted', () => { st.items.splice(k, 0, i); save(); draw(); }, { item: i, arr: st.items, idx: k }); } }, ic('x', 16)));
       })), note('Photos are shrunk and stored on this device. In the UK you also have rights under the Consumer Rights Act beyond the warranty.')));
     }
     root.append(body); draw();
@@ -400,7 +408,7 @@ tool({
     }
     const cur = CURRENCIES.map(c => [c, c]);
     const form = h('div');
-    const drawForm = () => clear(form).append(grid(nf('Amount', st, 'amount', changed), sf('From', st, 'from', cur, changed), sf('To', st, 'to', cur, changed), nf('Own rate (optional)', st, 'manual', changed, { ph: 'blank = live' })),
+    const drawForm = () => clear(form).append(grid(nf('Amount', st, 'amount', changed), sf('From', st, 'from', cur, changed), sf('To', st, 'to', cur, changed)), more(nf('Own rate (optional)', st, 'manual', changed, { ph: 'blank = live' })),
       h('div', { class: 'btn-row' }, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { [st.from, st.to] = [st.to, st.from]; save(); drawForm(); update(); } }, '⇄ Swap'), h('button', { class: 'btn ghost sm', type: 'button', onclick: () => refresh(true) }, 'Refresh rates')));
     drawForm(); root.append(card(null, form, status), res); update(); refresh(false);
   }

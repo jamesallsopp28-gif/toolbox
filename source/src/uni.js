@@ -40,13 +40,13 @@ tool({
         items.push(stat(`Needed on remaining for ${fmt(num(st.target))}%`, h('span', { class: cls }, txt)));
       }
       const lvRows = Object.entries(r.levels).sort().map(([L, o]) => [`Level ${L}`, isFinite(o.avg) ? fmtFixed(o.avg, 1) + '%' : '—', fmt(o.done), fmt(o.rem), fmt(o.w) + '%']);
-      res.appendChild(card('Result', stats(...items), h('div', { style: 'margin-top:10px' }, table(['', 'Average', 'Credits marked', 'Credits left', 'Weight'], lvRows)),
+      res.appendChild(card('Result', stats(...items), fold('By level', table(['', 'Average', 'Credits marked', 'Credits left', 'Weight'], lvRows)),
         note('Boundaries used: First 70, 2:1 60, 2:2 50, Third 40. Universities differ (weightings, discounting the lowest credits, borderline rules) – set the weights from your programme regulations.')));
     }
     root.append(
       card('Level weightings (%)', h('div', { class: 'grid g3' }, nf('Level 4', st, 'w4', changed), nf('Level 5', st, 'w5', changed), nf('Level 6', st, 'w6', changed), nf('Target average', st, 'target', changed))),
       card('Modules', listEditor({ rows: st.modules, onChange: changed, addLabel: 'Add module', make: () => ({ name: '', credits: '20', mark: '', level: '6' }),
-        fields: [{ key: 'name', label: 'Module', ph: 'Name' }, { key: 'credits', label: 'Credits', type: 'num' }, { key: 'mark', label: 'Mark %', type: 'num', ph: 'blank = not yet' }, { key: 'level', label: 'Level', type: 'select', options: [['4', 'L4'], ['5', 'L5'], ['6', 'L6'], ['7', 'L7']] }] }),
+        fields: [{ key: 'name', label: 'Module', ph: 'Name' }, { key: 'credits', label: 'Credits', type: 'num' }, { key: 'mark', label: 'Mark %', type: 'num', ph: 'blank = not yet', max: 100 }, { key: 'level', label: 'Level', type: 'select', options: [['4', 'L4'], ['5', 'L5'], ['6', 'L6'], ['7', 'L7']] }] }),
         note('Leave the mark blank for modules you have not finished – they are used for the "needed" figure.')),
       res);
     update();
@@ -106,7 +106,7 @@ function countdownTool({ id, name, icon, group, desc, recurring }) {
       }
       const fields = recurring
         ? [{ key: 'name', label: 'What', ph: 'e.g. Mum’s birthday' }, { key: 'date', label: 'Original date', type: 'date' }, { key: 'kind', label: 'Type', type: 'select', options: ['Birthday', 'Anniversary', 'Other'] }]
-        : [{ key: 'name', label: 'What', ph: 'e.g. Thermofluids exam' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'time', label: 'Time (optional)', type: 'time' }, { key: 'done', label: 'Done', type: 'check' }];
+        : [{ key: 'name', label: 'What', ph: 'e.g. Thermofluids exam' }, { key: 'date', label: 'Date', type: 'date', future: true }, { key: 'time', label: 'Time (optional)', type: 'time' }, { key: 'done', label: 'Done', type: 'check' }];
       root.append(card(recurring ? 'Dates' : 'Deadlines & exams', listEditor({ rows: st.items, fields, onChange: changed, addLabel: recurring ? 'Add date' : 'Add deadline',
         empty: recurring ? 'Add birthdays and anniversaries. Use the real year to see ages and years together.' : 'Add exams, coursework hand-ins and other deadlines.',
         make: () => recurring ? { name: '', date: '', kind: 'Birthday' } : { name: '', date: '', time: '', done: false } })), res);
@@ -163,7 +163,7 @@ tool({
       h('div', { class: 'btn-row', style: 'justify-content:center' }, playBtn,
         h('button', { class: 'btn ghost', type: 'button', onclick: () => { advance(false); paint(); } }, 'Skip'),
         h('button', { class: 'btn ghost', type: 'button', onclick: () => { st.phase = 'focus'; st.round = 0; st.running = false; st.remaining = dur('focus'); save(); paint(); } }, 'Reset')), countEl),
-      card('Settings (minutes)', h('div', { class: 'grid g3' }, nf('Focus', st, 'focus', settingsChanged), nf('Short break', st, 'short', settingsChanged), nf('Long break', st, 'long', settingsChanged), nf('Long break every', st, 'every', settingsChanged)),
+      card('Settings (minutes)', h('div', { class: 'grid g3' }, nf('Focus', st, 'focus', settingsChanged, { stepper: true, min: 1, stepBy: 5 }), nf('Short break', st, 'short', settingsChanged, { stepper: true, min: 1 }), nf('Long break', st, 'long', settingsChanged, { stepper: true, min: 1, stepBy: 5 }), nf('Long break every', st, 'every', settingsChanged, { stepper: true, min: 1 })),
         h('div', { style: 'margin-top:10px' }, cf('Start the next block automatically', st, 'auto', () => save())),
         note('Keep the app open for the alarm to sound – your phone may pause it in the background. The time stays correct either way.')));
     paint();

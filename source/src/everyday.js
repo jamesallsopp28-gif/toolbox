@@ -41,7 +41,7 @@ tool({
         h('div', { class: 'btn-row' }, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { try { navigator.clipboard.writeText(lines.join('\n')); toast('Copied'); } catch (e) {} } }, 'Copy list'))));
     }
     const area = h('textarea', { rows: 8 }); area.value = st.text; area.addEventListener('input', () => { st.text = area.value; changed(); });
-    root.append(card('Servings', h('div', { class: 'grid g3' }, nf('Recipe serves', st, 'from', changed), nf('I want to serve', st, 'to', changed))),
+    root.append(card('Servings', h('div', { class: 'grid g3' }, nf('Recipe serves', st, 'from', changed, { stepper: true, min: 1 }), nf('I want to serve', st, 'to', changed, { stepper: true, min: 1 }))),
       card('Ingredients (one per line)', area, note('Numbers at the start of each line are scaled: 2, 1.5, 1/2, 1 1/2, ½ and ranges like 2-3.')), res);
     update();
   }
@@ -68,9 +68,10 @@ tool({
         if (!ns.length) listBox.appendChild(h('p', { class: 'muted small' }, st.notes.length ? 'No matches.' : 'Nothing yet – start a note or a checklist.'));
         for (const n of ns) {
           const sub = n.type === 'list' ? `${n.items.filter(i => i.done).length}/${n.items.length} done` : (n.body || '').split('\n')[0].slice(0, 80);
-          listBox.appendChild(h('div', { class: 'item', style: 'cursor:pointer', onclick: () => { open = n.id; editView(); } },
-            h('div', { style: 'font-size:18px' }, n.type === 'list' ? '☑︎' : '🗒'), h('div', { class: 'grow' }, h('div', { class: 't' }, (n.pin ? '📌 ' : '') + (n.title || 'Untitled')), h('div', { class: 's' }, sub || ' ')),
-            h('div', { class: 'tiny muted' }, DFMT_S.format(new Date(n.updated)))));
+          const delNote = () => { const i = st.notes.indexOf(n); if (i < 0) return; st.notes.splice(i, 1); Store.set('notes', st); drawItems(); undoable((n.type === 'list' ? 'Checklist' : 'Note') + ' deleted', () => { st.notes.splice(i, 0, n); Store.set('notes', st); drawItems(); }, { item: n, arr: st.notes, idx: i }); };
+          listBox.appendChild(swipeable(h('div', { class: 'item', style: 'cursor:pointer', onclick: () => { open = n.id; editView(); } },
+            h('span', { class: 'tico g-life' }, ic(n.type === 'list' ? 'list-checks' : 'sticky-note', 18)), h('div', { class: 'grow' }, h('div', { class: 't' }, n.pin ? ic('pin', 13) : null, n.pin ? ' ' : null, n.title || 'Untitled'), h('div', { class: 's' }, sub || ' ')),
+            h('div', { class: 'tiny muted' }, DFMT_S.format(new Date(n.updated)))), { left: delNote }));
         }
       };
       const search = h('input', { type: 'search', placeholder: 'Search notes', value: q }); search.addEventListener('input', () => { q = search.value; drawItems(); });
@@ -98,7 +99,7 @@ tool({
           n.items.forEach((it, i) => {
             const cb = h('input', { type: 'checkbox', checked: it.done }); cb.addEventListener('change', () => { it.done = cb.checked; row.classList.toggle('done', it.done); touch(n); });
             const tx = h('input', { type: 'text', value: it.t }); tx.addEventListener('input', () => { it.t = tx.value; touch(n); });
-            const row = h('div', { class: 'ck' + (it.done ? ' done' : '') }, cb, tx, h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0', 'aria-label': 'Remove', onclick: () => { const [gone] = n.items.splice(i, 1); touch(n); drawItems(); undoable('Item removed', () => { n.items.splice(i, 0, gone); touch(n); drawItems(); }); } }, '✕'));
+            const row = h('div', { class: 'ck' + (it.done ? ' done' : '') }, cb, tx, h('button', { class: 'icon-btn del', type: 'button', style: 'margin:0', 'aria-label': 'Remove', onclick: () => { const [gone] = n.items.splice(i, 1); touch(n); drawItems(); undoable('Item removed', () => { n.items.splice(i, 0, gone); touch(n); drawItems(); }, { item: gone, arr: n.items, idx: i }); } }, ic('x', 16)));
             itemsBox.appendChild(row);
           });
         };
@@ -113,7 +114,7 @@ tool({
         card(null, title, h('div', { style: 'height:10px' }), content),
         h('div', { class: 'btn-row' }, pinBtn,
           h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { const text = (n.title ? n.title + '\n' : '') + (n.type === 'list' ? n.items.map(i => (i.done ? '☑ ' : '☐ ') + i.t).join('\n') : n.body); if (navigator.share) navigator.share({ text }).catch(() => {}); else { try { navigator.clipboard.writeText(text); toast('Copied'); } catch (e) {} } } }, 'Share'),
-          h('button', { class: 'btn danger sm', type: 'button', onclick: () => { const i = st.notes.indexOf(n); st.notes.splice(i, 1); Store.set('notes', st); open = null; listView(); undoable((n.type === 'list' ? 'Checklist' : 'Note') + ' deleted', () => { st.notes.splice(i, 0, n); Store.set('notes', st); listView(); }); } }, 'Delete')));
+          h('button', { class: 'btn danger sm', type: 'button', onclick: () => { const i = st.notes.indexOf(n); st.notes.splice(i, 1); Store.set('notes', st); open = null; listView(); undoable((n.type === 'list' ? 'Checklist' : 'Note') + ' deleted', () => { st.notes.splice(i, 0, n); Store.set('notes', st); listView(); }, { item: n, arr: st.notes, idx: i }); } }, 'Delete')));
       if (isNew) setTimeout(() => title.focus(), 50);
     }
     if (open && st.notes.some(n => n.id === open)) editView(); else listView();

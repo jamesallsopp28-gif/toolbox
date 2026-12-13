@@ -2,10 +2,11 @@
 const pad2 = n => String(n).padStart(2, '0');
 
 /* ---------- Undo snackbar ---------- */
-function undoable(msg, undo) {
+function undoable(msg, undo, trash) {
   let el = document.getElementById('snack');
   if (!el) { el = h('div', { id: 'snack', class: 'snack', role: 'status' }); document.body.appendChild(el); }
-  clear(el).append(h('span', null, msg), h('button', { type: 'button', onclick: () => { clearTimeout(undoable._t); el.classList.remove('show'); undo(); toast('Restored'); } }, 'Undo'));
+  const tid = trash && typeof Trash !== 'undefined' ? Trash.add(trash.item, trash.arr, trash.idx, trash.items) : null;
+  clear(el).append(h('span', null, msg), h('button', { type: 'button', onclick: () => { clearTimeout(undoable._t); el.classList.remove('show'); if (tid) Trash.remove(tid); undo(); toast('Restored'); } }, 'Undo'));
   el.classList.add('show'); clearTimeout(undoable._t); undoable._t = setTimeout(() => el.classList.remove('show'), 6000);
 }
 
@@ -15,7 +16,7 @@ function sheet(title, build) {
   const close = () => { back.classList.remove('show'); setTimeout(() => back.remove(), 220); document.removeEventListener('keydown', esc); };
   const esc = e => { if (e.key === 'Escape') close(); };
   const box = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-    h('div', { class: 'sheet-head' }, h('h3', null, title), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: close }, '✕')));
+    h('div', { class: 'sheet-head' }, h('h3', null, title), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: close }, ic('x', 16))));
   add(box, [build(close)]);
   back.appendChild(box); back.addEventListener('click', e => { if (e.target === back) close(); });
   document.addEventListener('keydown', esc); document.body.appendChild(back);
@@ -85,7 +86,7 @@ function addToCalendar(events, name) {
       events.length === 1 ? h('a', { class: 'btn ghost', href: gcalLink(events[0]), target: '_blank', rel: 'noopener', onclick: () => close() }, 'Google Calendar') : null),
     note('On iPhone, choose Calendar in the share sheet (or open the downloaded file) and tap Add. On Android, open the downloaded file with your calendar app.')));
 }
-function calBtn(getEvents, name) { return h('button', { class: 'icon-btn cal-btn', type: 'button', 'aria-label': 'Add to calendar', title: 'Add to calendar', onclick: e => { e.preventDefault(); e.stopPropagation(); addToCalendar(getEvents(), name); } }, '📅'); }
+function calBtn(getEvents, name) { return h('button', { class: 'icon-btn cal-btn', type: 'button', 'aria-label': 'Add to calendar', title: 'Add to calendar', onclick: e => { e.preventDefault(); e.stopPropagation(); addToCalendar(getEvents(), name); } }, ic('calendar-plus', 18)); }
 
 /* ---------- Charts ---------- */
 function barChart(items, { fmtV = gbp0, height = 160, color = 'var(--accent)', line } = {}) {
@@ -192,7 +193,7 @@ const GIST_DESC = 'Toolbox sync (private data – do not edit)';
 const Sync = {
   cfg() { return Store.get('_sync', { token: '', gistId: '', auto: true, last: 0, url: '' }); },
   save(c) { Store.set('_sync', c); },
-  busy: false, timer: null, status: '',
+  busy: false, timer: null, status: '', pending: false,
   async api(path, opts = {}) {
     const c = this.cfg();
     const r = await fetch('https://api.github.com' + path, Object.assign({}, opts, { headers: Object.assign({ Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + c.token, 'X-GitHub-Api-Version': '2022-11-28' }, opts.body ? { 'Content-Type': 'application/json' } : {}) }));
@@ -217,7 +218,7 @@ const Sync = {
   },
   async run(reason) {
     const c = this.cfg(); if (!c.token || this.busy) return null;
-    this.busy = true; this.status = 'Syncing…'; this.paint();
+    this.busy = true; this.status = 'Syncing…'; this.pending = false; this.paint();
     try {
       const id = await this.ensureGist();
       const g = await this.api('/gists/' + id);
@@ -242,8 +243,8 @@ const Sync = {
       return null;
     } finally { this.busy = false; this.paint(); }
   },
-  schedule() { const c = this.cfg(); if (!c.token || !c.auto) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.run('auto'), 15000); },
-  paint() { const el = document.getElementById('syncStatus'); if (el) el.textContent = this.status || ''; },
+  schedule() { const c = this.cfg(); if (!c.token || !c.auto) return; this.pending = true; this.paint(); clearTimeout(this.timer); this.timer = setTimeout(() => this.run('auto'), 15000); },
+  paint() { const el = document.getElementById('syncStatus'); if (el) el.textContent = this.status || ''; if (typeof paintSyncDot === 'function') paintSyncDot(); },
   init() {
     Store.onChange = () => this.schedule();
     const c = this.cfg();
@@ -253,19 +254,29 @@ const Sync = {
 };
 
 /* ---------- Quick add (home) ---------- */
-function quickAdd() {
+function quickAdd(startTab = 'spend', prefill = {}) {
   sheet('Quick add', close => {
     const box = h('div');
     const forms = {
       spend() {
-        const s = { amount: '', cat: (Store.get('spending', {}).cats || SPEND_CATS)[0]?.name || 'Food', note: '' };
-        const cats = (Store.get('spending', { cats: clone(SPEND_CATS) }).cats || SPEND_CATS).map(c => c.name);
-        return [grid(nf('Amount (£)', s, 'amount', null, { ph: '0.00' }), sf('Category', s, 'cat', cats, null), tf('Note', s, 'note', null, { ph: 'Optional' })),
-          h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: () => {
-            if (!(num(s.amount) > 0)) return toast('Enter an amount');
-            const st = Store.get('spending', null) || { cats: clone(SPEND_CATS), entries: [], rules: SPEND_RULES };
-            st.entries = st.entries || []; st.entries.push({ id: uid(), date: todayISO(), amount: s.amount, cat: s.cat, note: s.note }); Store.set('spending', st); close(); toast(`Added ${gbp(num(s.amount))}`); route();
-          } }, 'Add spending'))];
+        const spSt = Store.get('spending', { cats: clone(SPEND_CATS) }); const cats = (spSt.cats || SPEND_CATS).map(c => c.name);
+        const s = { amount: '', cat: cats[0] || 'Other', note: '', date: todayISO() };
+        const form = h('div');
+        const drawForm = () => clear(form).append(h('div', { class: 'grid' }, nf('Amount (£)', s, 'amount', null, { ph: '0.00' }), sf('Category', s, 'cat', cats.includes(s.cat) ? cats : cats.concat([s.cat]), null), tf('Shop / note', s, 'note', null, { ph: 'Optional' }), tf('Date', s, 'date', null, { type: 'date' })));
+        const ta = h('textarea', { placeholder: 'Type it like a text: “£12 Tesco”, “coffee 3.10 yesterday”… or paste a bank notification', style: 'min-height:64px' });
+        const hintEl = h('p', { class: 'small', style: 'margin:6px 0 0;min-height:1.4em' });
+        const fromText = () => { const p = CALC.parseSpend(ta.value, (spSt.rules || SPEND_RULES), spSt.cats); clear(hintEl);
+          if (!ta.value.trim()) return; if (!p) { hintEl.append(h('span', { class: 'muted' }, 'No amount found yet.')); return; } if (p.income) { hintEl.append(h('span', { class: 'warn' }, 'That looks like money coming in, not spending.')); return; }
+          Object.assign(s, { amount: p.amount.toFixed(2), cat: p.cat, note: p.merchant, date: p.date }); drawForm(); hintEl.append(ic('check', 14), ` ${gbp(p.amount)} · ${p.merchant || 'no shop'} · ${p.cat}${p.date !== todayISO() ? ' · ' + DFMT_S.format(parseISO(p.date)) : ''}`); };
+        ta.addEventListener('input', fromText);
+        const paste = h('button', { class: 'btn ghost sm', type: 'button', onclick: async () => { try { const t = await navigator.clipboard.readText(); if (t) { ta.value = t; fromText(); } } catch (e) { toast('Long-press the box and choose Paste'); } } }, ic('clipboard-paste', 16), 'Paste');
+        const again = recentSpends(4);
+        const add = () => { if (!(num(s.amount) > 0)) return toast('Enter an amount'); addSpend(s); close(); toast(`Added ${gbp(num(s.amount))}`); route(); };
+        if (prefill.text) { ta.value = prefill.text; setTimeout(fromText, 0); }
+        drawForm();
+        return [ta, h('div', { style: 'display:flex;align-items:center;gap:8px;justify-content:space-between' }, hintEl, paste),
+          again.length ? h('div', { style: 'margin:8px 0 4px' }, h('div', { class: 'lbl small muted', style: 'font-weight:550;margin-bottom:6px' }, 'Same again'), h('div', { class: 'chips' }, again.map(e => h('span', { class: 'chip', role: 'button', onclick: () => { addSpend({ amount: e.amount, cat: e.cat, note: e.note, date: todayISO() }); close(); toast(`Added ${gbp(num(e.amount))} ${e.note || e.cat}`); route(); } }, `${gbp(num(e.amount))} ${e.note || e.cat}`)))) : null,
+          h('div', { style: 'height:8px' }), form, h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: add }, 'Add spending'))];
       },
       deadline() {
         const s = { name: '', date: '', time: '' };
@@ -300,8 +311,8 @@ function quickAdd() {
       }
     };
     const show = k => { clear(box).append(...forms[k]()); };
-    const tabs = seg([['spend', 'Spending'], ['deadline', 'Deadline'], ['note', 'Note'], ['item', 'List item']], 'spend', show);
-    show('spend');
+    const tabs = seg([['spend', 'Spending'], ['deadline', 'Deadline'], ['note', 'Note'], ['item', 'List item']], startTab, show);
+    show(startTab);
     return h('div', null, tabs, box);
   });
 }

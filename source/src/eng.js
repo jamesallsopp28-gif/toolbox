@@ -44,7 +44,7 @@ tool({
       })), note('Tap a result to copy it.')));
     }
     drawFrom();
-    root.append(card(null, grid(sf('Quantity', st, 'cat', Object.keys(UNITS), changed), nf('Value', st, 'value', changed), fromWrap)), res);
+    root.append(card(null, grid(sf('Quantity', st, 'cat', Object.keys(UNITS), changed), nf('Value', st, 'value', changed, { neg: true }), fromWrap)), res);
     update();
   }
 });

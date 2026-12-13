@@ -1,6 +1,6 @@
 // Toolbox service worker – offline support. Shows the cached app instantly, then updates it in the background.
-const CACHE = 'toolbox-v2.2.0';
-const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png", "./favicon.png"];
+const CACHE = 'toolbox-v3.0.0';
+const ASSETS = ["./", "./index.html", "./eng.bundle.js", "./study.bundle.js", "./qr.bundle.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png", "./favicon.png"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
